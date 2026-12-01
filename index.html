@@ -479,6 +479,43 @@ const TYPES = [{
   label: "Torneo",
   emoji: "🏅"
 }];
+
+// Link preparato da Jarvis: «?nuova=1&avv=…&data=AAAA-MM-GG&ora=HH:MM&tipo=…&casa=1|0&ind=…»
+// apre «Nuova convocazione» già compilata, senza convocati. Non salva niente da solo:
+// salva il dirigente dopo aver scelto i convocati. Parametri in docs/link-nuova-convocazione.md
+const PRECOMPILA = (() => {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get("nuova") !== "1") return null;
+    const txt = (k, n) => (q.get(k) || "").trim().slice(0, n);
+    const hhmm = k => {
+      const v = txt(k, 5);
+      return /^\d{1,2}:\d{2}$/.test(v) ? v.padStart(5, "0") : "";
+    };
+    const data = txt("data", 10);
+    const tipo = txt("tipo", 20);
+    return {
+      opponent: txt("avv", 80),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : "",
+      type: TYPES.some(t => t.id === tipo) ? tipo : "campionato",
+      tournament: txt("torneo", 80),
+      home: q.get("casa") !== "0",
+      address: txt("ind", 160),
+      meetTime: hhmm("ritrovo"),
+      kickoffTime: hhmm("ora"),
+      notes: txt("note", 300)
+    };
+  } catch (e) {
+    return null;
+  }
+})();
+function togliPrecompila() {
+  try {
+    const u = new URL(location.href);
+    ["nuova", "avv", "data", "ora", "tipo", "torneo", "casa", "ind", "ritrovo", "note"].forEach(k => u.searchParams.delete(k));
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+  } catch (e) {}
+}
 const GIORNI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
 const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 const fmtDate = iso => {
@@ -4350,12 +4387,29 @@ function SquadPicker({
 function ConvForm({
   roster,
   initial,
+  prefill,
   onSave,
   onBack,
   ultima
 }) {
   const today = new Date().toISOString().slice(0, 10);
-  const [m, setM] = useState(initial || {
+  const [m, setM] = useState(initial || (prefill ? {
+    id: uid(),
+    opponent: "",
+    tournament: "",
+    address: "",
+    meetTime: "",
+    kickoffTime: "",
+    notes: "",
+    ...prefill,
+    date: prefill.date || today,
+    periods: 3,
+    cur: 1,
+    squad: [],
+    lineup: {},
+    goals: [],
+    status: "convocata"
+  } : null) || {
     id: uid(),
     date: today,
     opponent: "",
@@ -4481,7 +4535,7 @@ function ConvForm({
     placeholder: "parastinchi, borraccia, tessera sanitaria…"
   })), /*#__PURE__*/React.createElement(Field, {
     label: `Convocati (${m.squad.length} di ${roster.length})`
-  }, !initial && ultima && ultima.ids.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, !initial && !prefill && ultima && ultima.ids.length > 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       color: C.dim,
       fontSize: 12,
@@ -8529,7 +8583,19 @@ function App() {
       name: "live",
       id: live.id,
       from: live.torneoId || null
-    });
+    });else if (PRECOMPILA && admin) {
+      // se la gara c'è già (stesso giorno e avversario) apre quella: niente doppioni
+      const norma = x => (x || "").trim().toLowerCase();
+      const gia = PRECOMPILA.opponent && db.matches.find(m => m.date === PRECOMPILA.date && norma(m.opponent) === norma(PRECOMPILA.opponent));
+      setScreen(gia ? {
+        name: "conv",
+        id: gia.id
+      } : {
+        name: "form",
+        prefill: PRECOMPILA
+      });
+      togliPrecompila();
+    }
   }, [db]);
   async function verificaCodice(codice) {
     if (!cloud) return "questa copia non è collegata al server";
@@ -9009,6 +9075,7 @@ function App() {
     roster: db.roster,
     ultima: ultima,
     initial: screen.id ? find(screen.id) : null,
+    prefill: screen.prefill || null,
     onBack: () => setScreen(screen.id ? {
       name: "conv",
       id: screen.id

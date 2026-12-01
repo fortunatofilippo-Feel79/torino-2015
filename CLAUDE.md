@@ -16,6 +16,7 @@ genitori e ragazzi. Il repository è **pubblico**.
 | `sql/supabase-gioco.sql` | database del gioco su Supabase |
 | `docs/manuale-gioco.md` | manuale tecnico del gioco |
 | `docs/guida-gioco.md` | guida d'uso per dirigente e mister |
+| `docs/link-nuova-convocazione.md` | link di Jarvis che apre «Nuova convocazione» già compilata |
 | `test/` | collaudo del gioco |
 
 ## Come lavorare
