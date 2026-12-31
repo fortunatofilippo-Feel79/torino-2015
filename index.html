@@ -601,27 +601,136 @@ const H = () => ({
   Authorization: "Bearer " + CONFIG.SUPABASE_ANON_KEY,
   "Content-Type": "application/json"
 });
-async function cloudLoad() {
-  const r = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/stato?id=eq.${SQ ? SQ.id : ""}&select=dati,aggiornato`, {
+
+/* Dicembre 2026: ognuno riceve solo i dati che gli servono (sql/supabase-partite.sql).
+   Dirigente: tutto. Aiutante: niente relazioni e compleanni. Tutti gli altri: gare,
+   risultati e convocati, senza minuti e marcatori. Una copia ridotta porta il campo
+   «vista» («aiutante» o «pubblica») e non può sostituire l'archivio completo. */
+const CAMPI_GARA = ["id", "mod", "date", "opponent", "home", "address", "meetTime", "kickoffTime", "type", "tournament", "torneoId", "fase", "status", "squad", "periods", "durata", "cur", "clocks", "closedAt", "notes", "rigori"];
+const CAMPI_TORNEO = ["id", "mod", "nome", "date", "home", "address", "meetTime", "notes", "regole", "squad", "status", "periodi", "durata", "posizione", "nota", "closedAt", "creato"];
+const soloCampi = (o, campi) => {
+  const out = {};
+  for (const k of campi) if (o && o[k] !== undefined) out[k] = o[k];
+  return out;
+};
+const senza = (o, campo) => {
+  const {
+    [campo]: tolto,
+    ...resto
+  } = o;
+  return resto;
+};
+// stessa riduzione di partite_vista() sul server: serve per la copia già salvata sul telefono
+function vistaPubblica(d) {
+  if (!d || d.vista === "pubblica") return d;
+  const campo = !!(d.impostazioni && d.impostazioni.mostraCampo);
+  return {
+    ...soloCampi(d, ["version", "rosterMod", "impostazioni"]),
+    vista: "pubblica",
+    roster: (d.roster || []).map(p => soloCampi(p, ["id", "name", "ruolo"])),
+    matches: (d.matches || []).map(m => ({
+      ...soloCampi(m, CAMPI_GARA),
+      lineup: {},
+      subs: [],
+      goals: (m.goals || []).map(g => soloCampi(g, ["id", "team", "period"])),
+      stints: campo && m.status === "live" ? (m.stints || []).filter(x => x.to == null && x.p === (m.cur || 1)).map(x => ({
+        pid: x.pid,
+        p: x.p,
+        from: 0,
+        to: null
+      })) : []
+    })),
+    tornei: (d.tornei || []).map(t => soloCampi(t, CAMPI_TORNEO))
+  };
+}
+function vistaAiutante(d) {
+  return {
+    ...d,
+    vista: "aiutante",
+    roster: (d.roster || []).map(p => senza(p, "bd")),
+    matches: (d.matches || []).map(m => senza(m, "relazione")),
+    tornei: (d.tornei || []).map(t => senza(t, "relazione"))
+  };
+}
+// chi era aiutante diventa dirigente: le sue modifiche ritrovano le relazioni del server
+function rimettiRelazioni(loc, rem) {
+  const da = (xs, ys) => (xs || []).map(x => {
+    const y = (ys || []).find(z => z.id === x.id);
+    return y && y.relazione ? {
+      ...x,
+      relazione: y.relazione
+    } : x;
+  });
+  return {
+    ...senza(loc, "vista"),
+    roster: rem.roster,
+    rosterMod: rem.rosterMod,
+    matches: da(loc.matches, rem.matches),
+    tornei: da(loc.tornei, rem.tornei)
+  };
+}
+async function rpc(nome, corpo) {
+  const r = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/rpc/${nome}`, {
+    method: "POST",
+    headers: H(),
+    body: JSON.stringify(corpo)
+  });
+  if (r.status === 404) throw new Error("manca-funzione");
+  return r;
+}
+/* Legge l'annata con la chiave di questo telefono: {ruolo, dati, aggiornato}.
+   Se il server non ha ancora le funzioni nuove usa la lettura di prima e riduce qui. */
+async function cloudLoad(chiave) {
+  const id = SQ ? SQ.id : "";
+  const k = chiave === undefined ? chiaveAttiva() : chiave;
+  try {
+    const r = await rpc("partite_leggi", {
+      p_id: id,
+      p_chiave: k
+    });
+    if (!r.ok) throw new Error("lettura non riuscita");
+    return await r.json();
+  } catch (e) {
+    if (e.message !== "manca-funzione") throw e;
+  }
+  const r = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/stato?id=eq.${id}&select=dati,aggiornato`, {
     headers: H()
   });
   if (!r.ok) throw new Error("lettura non riuscita");
-  const rows = await r.json();
-  return rows[0] || null;
+  const riga = (await r.json())[0] || {
+    dati: null,
+    aggiornato: null
+  };
+  return {
+    ...riga,
+    ruolo: "da-verificare",
+    dati: k ? riga.dati : vistaPubblica(riga.dati)
+  };
 }
 async function cloudSave(db, chiave) {
-  const r = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/rpc/salva_stato`, {
-    method: "POST",
-    headers: H(),
-    body: JSON.stringify({
-      p_id: SQ ? SQ.id : "",
-      p_chiave: chiave || "",
-      p_dati: db
-    })
-  });
+  const corpo = {
+    p_id: SQ ? SQ.id : "",
+    p_chiave: chiave || "",
+    p_dati: db
+  };
+  let r;
+  try {
+    r = await rpc("partite_salva", corpo);
+  } catch (e) {
+    // server senza le funzioni nuove: il salvataggio di prima, ma mai con una copia ridotta
+    if (e.message !== "manca-funzione" || db.vista) throw e;
+    r = await rpc("salva_stato", corpo);
+  }
   if (!r.ok) throw new Error(r.status === 400 ? "chiave di scrittura non valida" : "salvataggio non riuscito");
 }
 async function elencoSquadre() {
+  try {
+    const n = await rpc("partite_annate", {});
+    if (!n.ok) throw new Error("elenco non disponibile");
+    return await n.json();
+  } catch (e) {
+    if (e.message !== "manca-funzione") throw e;
+  }
   const r = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/stato?select=id&order=id`, {
     headers: H()
   });
@@ -933,7 +1042,9 @@ function unisciLista(locL, remL, del) {
 }
 function unisci(loc, rem) {
   if (!rem) return loc;
-  if (!loc) return rem;
+  if (!loc || loc.vista === "pubblica") return rem; // la copia dei genitori non porta modifiche
+  if (loc.vista === "aiutante" && !rem.vista) loc = rimettiRelazioni(loc, rem);
+  if (!loc.vista && rem.vista === "aiutante") loc = vistaAiutante(loc);
   const del = {
     ...(rem.deleted || {})
   };
@@ -2794,7 +2905,7 @@ function TorneoDetail({
     onChange: e => setPos(e.target.value),
     placeholder: "oppure scrivila tu"
   })), /*#__PURE__*/React.createElement(Field, {
-    label: "Nota (premi, capocannoniere…)"
+    label: "Nota (la leggono anche i genitori)"
   }, /*#__PURE__*/React.createElement("textarea", {
     style: {
       ...inp,
@@ -5502,7 +5613,7 @@ function LiveMatch({
         color: g.team === "us" ? C.gr : C.dim,
         fontWeight: 700
       }
-    }, g.team === "us" ? "Noi" : "Loro"), " ", g.team === "us" ? p ? p.name : "non assegnato" : "", " · ", g.period, "º tempo"), !readOnly && /*#__PURE__*/React.createElement("button", {
+    }, g.team === "us" ? "Noi" : "Loro"), " ", g.team === "us" && !readOnly ? p ? p.name : "non assegnato" : "", " · ", g.period, "º tempo"), !readOnly && /*#__PURE__*/React.createElement("button", {
       onClick: () => update({
         ...match,
         goals: match.goals.filter(z => z.id !== g.id)
@@ -8331,17 +8442,20 @@ function App() {
   const [db, setDbState] = useState(null);
   const [tab, setTab] = useState("gare");
   const [screen, setScreen] = useState(null);
-  const [admin, setAdmin] = useState(!cloud || !!localStorage.getItem(KKEY));
+  const [chiaveAdmin, setAdmin] = useState(!cloud || !!localStorage.getItem(KKEY));
   const [stato, setStato] = useState("");
   const [pending, setPendingState] = useState(leggiPending());
   const [errSync, setErrSync] = useState("");
-  const [operatore, setOperatore] = useState(() => {
+  const [codiceGara, setOperatore] = useState(() => {
     try {
       return !!localStorage.getItem(GKEY);
     } catch (e) {
       return false;
     }
   });
+  // con una copia ridotta non si modifica: servono i dati completi, che il server dà solo con la chiave giusta
+  const admin = chiaveAdmin && !(db && db.vista);
+  const operatore = codiceGara && !(db && db.vista === "pubblica");
   const [autoCodice, setAutoCodice] = useState(() => {
     if (!(cloud && MODO_AIUTANTE && CODICE_URL)) return false;
     try {
@@ -8403,7 +8517,15 @@ function App() {
       const riga = await cloudLoad();
       const remoto = riga ? riga.dati : null;
       const base = dbRef.current;
-      const unito = remoto && !vuoto(remoto) ? unisci(base, remoto) : base;
+      if (riga && riga.ruolo === "pubblico") {
+        if (base.vista === "pubblica") setPending(0);
+        throw new Error("chiave di scrittura non valida");
+      }
+      // una copia ridotta non si invia mai: chi ha appena messo la chiave parte dai dati del server
+      const unito = base.vista && (!remoto || !remoto.vista) ? {
+        ...emptyDB,
+        ...unisci(base, remoto || emptyDB)
+      } : remoto && !vuoto(remoto) ? unisci(base, remoto) : base;
       await cloudSave(unito, chiaveAttiva());
       if (ver.current === v0) {
         if (!uguali(unito, dbRef.current)) applica({
@@ -8481,8 +8603,9 @@ function App() {
     }
   }
   async function caricaIniziale() {
-    const locale = localLoad();
     const pend = leggiPending();
+    // sui telefoni dei genitori la copia salvata prima di dicembre 2026 viene ridotta
+    const locale = !cloud || scrittore() ? localLoad() : vistaPubblica(localLoad());
     if (!cloud) {
       applica({
         ...emptyDB,
@@ -8495,7 +8618,14 @@ function App() {
       const riga = await cloudLoad();
       const remoto = riga ? riga.dati : null;
       const quando = riga && riga.aggiornato ? new Date(riga.aggiornato).toLocaleString("it-IT") : null;
-      if (pend > 0 && locale && scrittore()) {
+      if (pend > 0 && locale && scrittore() && riga.ruolo === "pubblico") {
+        applica({
+          ...emptyDB,
+          ...locale
+        }, false);
+        setErrSync("chiave");
+        setStato("La chiave di questo telefono non è più valida: le modifiche non inviate restano qui finché non inserisci quella nuova.");
+      } else if (pend > 0 && locale && scrittore()) {
         const unito = remoto && !vuoto(remoto) ? unisci(locale, remoto) : locale;
         applica({
           ...emptyDB,
@@ -8600,10 +8730,12 @@ function App() {
   async function verificaCodice(codice) {
     if (!cloud) return "questa copia non è collegata al server";
     try {
-      const riga = await cloudLoad();
-      const remoto = riga ? riga.dati : null;
+      const riga = await cloudLoad(codice);
+      if (riga.ruolo === "pubblico") return "codice non valido";
+      const remoto = riga.dati;
       const base = remoto && !vuoto(remoto) ? remoto : dbRef.current || emptyDB;
-      await cloudSave(base, codice);
+      // server senza le funzioni nuove: il codice si prova con un salvataggio, come prima
+      if (riga.ruolo === "da-verificare") await cloudSave(base, codice);
       try {
         localStorage.setItem(GKEY, codice);
       } catch (e) {}
@@ -8620,6 +8752,11 @@ function App() {
       return m || "codice rifiutato";
     }
   }
+  // chi toglie la chiave o esce da aiutante torna a vedere solo la parte pubblica
+  useEffect(() => {
+    if (!cloud || !db || db.vista === "pubblica" || scrittore() || pendingRef.current > 0) return;
+    applica(vistaPubblica(db));
+  }, [db, chiaveAdmin, codiceGara]);
   useEffect(() => {
     if (!CODICE_URL) return;
     const togli = () => {
@@ -8960,13 +9097,13 @@ function App() {
   }, {
     id: "storico",
     label: "Storico"
-  }, {
+  }, admin && {
     id: "stats",
     label: "Statistiche"
   }, {
     id: "squadra",
     label: "Squadra"
-  }];
+  }].filter(Boolean);
   let body = null;
   const mostraCampo = !!(db.impostazioni && db.impostazioni.mostraCampo);
   if (screen && screen.name === "relazioneTorneo" && findT(screen.id) && admin) {
@@ -9185,7 +9322,7 @@ function App() {
       name: "relazione",
       id
     })
-  });else if (tab === "stats") body = /*#__PURE__*/React.createElement(Stats, {
+  });else if (tab === "stats" && admin) body = /*#__PURE__*/React.createElement(Stats, {
     roster: db.roster,
     matches: db.matches,
     readOnly: readOnly

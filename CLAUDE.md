@@ -17,7 +17,9 @@ genitori e ragazzi. Il repository è **pubblico**.
 | `docs/manuale-gioco.md` | manuale tecnico del gioco |
 | `docs/guida-gioco.md` | guida d'uso per dirigente e mister |
 | `docs/link-nuova-convocazione.md` | link di Jarvis che apre «Nuova convocazione» già compilata |
-| `test/` | collaudo del gioco |
+| `sql/supabase-partite.sql`, `sql/supabase-partite-chiusura.sql` | app partite: lettura dei dati per ruoli (passi 1 e 2) |
+| `docs/app-partite-dati.md` | app partite: chi vede cosa e messa in funzione |
+| `test/` | collaudo del gioco e dell'app partite |
 
 ## Come lavorare
 

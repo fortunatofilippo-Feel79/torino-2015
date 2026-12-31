@@ -73,41 +73,35 @@ const fmtLungo = iso => { if(!iso) return ""; const [y,m,d]=iso.split("-").map(N
 const oggiISO = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 const punteggio = m => { let u=0,t=0; for(const g of (m.goals||[])) g.team==="us"?u++:t++; return [u,t]; };
 const esito = m => { const [u,t]=punteggio(m); return u>t?"V":u<t?"P":"N"; };
-const minutiDi = (m,pid) => (m.stints||[]).length
-  ? (m.stints.filter(x=>x.pid===pid).reduce((a,x)=>a+((x.to==null?x.from:x.to)-x.from),0)/60)
-  : (((m.lineup||{})[pid]||[]).length * (m.durata||15));
 // squadra di casa sempre a sinistra, come nell'app
 const avv = m => (m.opponent||"").trim() || "Avversario";
 const risultato = m => { const [u,t]=punteggio(m); return m.home ? CLUB+" "+u+"–"+t+" "+avv(m) : avv(m)+" "+t+"–"+u+" "+CLUB; };
 const secTempo = m => { const c=((m.clocks||{})[m.cur||1])||{el:0,st:null}; return Math.max(0,Math.round(c.el+(c.st?(Date.now()-c.st)/1000:0))); };
 const mmss = t => Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
 
+/* Il quadro riceve gare, risultati e numero di convocati: mai i nomi dei ragazzi.
+   Se il server non ha ancora partite_societa() legge come prima e tiene solo i conteggi. */
 async function carica(){
-  const r = await fetch(URL_BASE+"/rest/v1/stato?select=id,dati,aggiornato&order=id.desc",
-    { headers:{ apikey:CHIAVE, Authorization:"Bearer "+CHIAVE } });
+  const testa = { apikey:CHIAVE, Authorization:"Bearer "+CHIAVE, "Content-Type":"application/json" };
+  let r = await fetch(URL_BASE+"/rest/v1/rpc/partite_societa", { method:"POST", headers:testa, body:"{}" });
+  if(r.ok) return r.json();
+  if(r.status!==404) throw new Error("il server ha risposto "+r.status);
+  r = await fetch(URL_BASE+"/rest/v1/stato?select=id,dati,aggiornato&order=id.desc", { headers:testa });
   if(!r.ok) throw new Error("il server ha risposto "+r.status);
-  return r.json();
+  const conta = x => { const { squad, relazione, lineup, stints, subs, ...resto } = x;
+    return { ...resto, convocati:(squad||[]).length }; };
+  return (await r.json()).map(a=>{ const d=a.dati||{};
+    return { id:a.id, aggiornato:a.aggiornato, dati:{ rosa:(d.roster||[]).length,
+      matches:(d.matches||[]).map(conta), tornei:(d.tornei||[]).map(conta) } }; });
 }
 
 function analizza(riga){
-  const d = riga.dati || {roster:[],matches:[]};
-  const rosa = d.roster||[], gare = d.matches||[], tornei = d.tornei||[];
+  const d = riga.dati || {};
+  const gare = d.matches||[], tornei = d.tornei||[];
   const chiuse = gare.filter(m=>m.status==="done");
   let v=0,n=0,p=0,gf=0,gs=0;
   for(const m of chiuse){ const [u,t]=punteggio(m); gf+=u; gs+=t;
     const o=esito(m); if(o==="V")v++; else if(o==="P")p++; else n++; }
-  const giocatori = rosa.map(g=>{
-    let minuti=0, presenze=0, convocazioni=0, dispMin=0, gol=0;
-    for(const m of chiuse){
-      if(!(m.squad||[]).includes(g.id)) continue;
-      convocazioni++; dispMin += (m.periods||3)*(m.durata||15);
-      const t=((m.lineup||{})[g.id]||[]).length; if(t>0) presenze++;
-      minuti += minutiDi(m,g.id);
-      gol += (m.goals||[]).filter(x=>x.playerId===g.id).length;
-    }
-    return { nome:g.name, presenze, convocazioni, gol, minuti:Math.round(minuti),
-      impiego: dispMin?Math.round(minuti/dispMin*100):0 };
-  }).sort((a,b)=>b.minuti-a.minuti||a.nome.localeCompare(b.nome));
   // prossimi impegni: le partite dei tornei si raggruppano nel loro torneo
   const prossime = gare.filter(m=>m.status!=="done" && !m.torneoId)
     .concat(tornei.filter(t=>t.status!=="chiuso").map(t=>({ ...t, torneo:true,
@@ -117,8 +111,8 @@ function analizza(riga){
   const nomeTorneo = id => (tornei.find(t=>t.id===id)||{}).nome;
   const live = gare.filter(m=>m.status==="live").map(m=>({...m, nomeTorneo: m.torneoId ? nomeTorneo(m.torneoId) : null}));
   const finiteOggi = chiuse.filter(m=>m.date===oggi).map(m=>({...m, nomeTorneo: m.torneoId ? nomeTorneo(m.torneoId) : null}));
-  return { id:riga.id, aggiornato:riga.aggiornato, rosa:rosa.length, gare:chiuse.length,
-    v,n,p,gf,gs, giocatori, prossime, live, finiteOggi, inCorso: live.length>0 };
+  return { id:riga.id, aggiornato:riga.aggiornato, rosa:d.rosa||0, gare:chiuse.length,
+    v,n,p,gf,gs, prossime, live, finiteOggi, inCorso: live.length>0 };
 }
 
 function etichetta(m){
@@ -181,7 +175,7 @@ function disegna(squadre){
         + "<span class=tag>"+esc(m.annata)+"</span>"
         + "<div class=muto>"+esc(fmtLungo(m.date))+" · Torneo · "+(m.home?"in casa":"fuori casa")
         + (m.meetTime?" · ritrovo "+esc(m.meetTime):"")+" · "+m.partite+(m.partite===1?" partita":" partite")+"</div></div>"
-        + "<div class='num muto'>"+(m.squad||[]).length+" conv.</div></div></div>";
+        + "<div class='num muto'>"+(m.convocati||0)+" conv.</div></div></div>";
       continue;
     }
     const tipo = m.type==="torneo" ? (m.tournament||"Torneo") : (TIPI[m.type]||m.type);
@@ -190,19 +184,7 @@ function disegna(squadre){
       + (m.status==="live"?" <span class=tag>in corso</span>":"")
       + "<div class=muto>"+esc(fmtLungo(m.date))+" · "+esc(tipo)+" · "
       + (m.home?"in casa":"in trasferta") + (m.meetTime?" · ritrovo "+esc(m.meetTime):"") + "</div></div>"
-      + "<div class='num muto'>"+(m.squad||[]).length+" conv.</div></div></div>";
-  }
-
-  h += "<h2>Impiego dei ragazzi</h2>";
-  for(const s of squadre){
-    if(!s.giocatori.length) continue;
-    h += "<details><summary>"+esc(s.id)+" — "+s.giocatori.length+" giocatori, "+s.gare+" gare</summary>"
-      + "<table><tr><th>Giocatore</th><th>Conv.</th><th>Pres.</th><th>Min</th><th>Impiego</th><th>Gol</th></tr>";
-    for(const g of s.giocatori) h += "<tr><td>"+esc(g.nome)+"</td><td class=num>"+g.convocazioni+"</td>"
-      + "<td class=num>"+g.presenze+"</td><td class=num>"+g.minuti+"′</td>"
-      + "<td class=num"+(g.impiego<50?" style='color:var(--warn)'":"")+">"+g.impiego+"%</td>"
-      + "<td class=num>"+g.gol+"</td></tr>";
-    h += "</table></details>";
+      + "<div class='num muto'>"+(m.convocati||0)+" conv.</div></div></div>";
   }
 
   h += "<h2>Chi sta usando l'app</h2><table><tr><th>Annata</th><th>Rosa</th><th>Gare</th><th>Ultimo aggiornamento</th></tr>";

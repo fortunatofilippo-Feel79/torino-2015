@@ -1,11 +1,11 @@
 {
   "name": "torino-2015-test-gioco",
   "private": true,
-  "description": "Collaudo del gioco NEVER GIVE UP: database (PGlite) e app su telefono simulato (Playwright)",
+  "description": "Collaudo del gioco NEVER GIVE UP e dell'app partite: database (PGlite) e app su telefono simulato (Playwright)",
   "type": "module",
   "scripts": {
-    "test": "node test-sql.mjs",
-    "e2e": "node e2e.mjs",
+    "test": "node test-sql.mjs && node test-partite.mjs",
+    "e2e": "node e2e.mjs && node e2e-partite.mjs",
     "anteprima": "node anteprima.mjs"
   },
   "dependencies": {
