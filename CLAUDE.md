@@ -18,6 +18,7 @@ genitori e ragazzi. Il repository è **pubblico**.
 | `docs/guida-gioco.md` | guida d'uso per dirigente e mister |
 | `docs/link-nuova-convocazione.md` | link di Jarvis che apre «Nuova convocazione» già compilata |
 | `sql/supabase-partite.sql`, `sql/supabase-partite-chiusura.sql` | app partite: lettura dei dati per ruoli (passi 1 e 2) |
+| `sql/supabase-allenamenti.sql` | app partite: allenamenti, presenze, codici e accesso società (dopo i due passi) |
 | `docs/app-partite-dati.md` | app partite: chi vede cosa e messa in funzione |
 | `test/` | collaudo del gioco e dell'app partite |
 
@@ -64,4 +65,5 @@ schermata sborda.
 ## Mai nel repository
 
 Password di scrittura, codici aiutante, password amministratore, codice mister, codice
+genitori, password della società, codice
 d'invito, link personali dei ragazzi. La chiave publishable di Supabase può stare: è pubblica.

@@ -4,8 +4,8 @@
   "description": "Collaudo del gioco NEVER GIVE UP e dell'app partite: database (PGlite) e app su telefono simulato (Playwright)",
   "type": "module",
   "scripts": {
-    "test": "node test-sql.mjs && node test-partite.mjs",
-    "e2e": "node e2e.mjs && node e2e-partite.mjs",
+    "test": "node test-sql.mjs && node test-partite.mjs && node test-allenamenti.mjs",
+    "e2e": "node e2e.mjs && node e2e-partite.mjs && node e2e-allenamenti.mjs",
     "anteprima": "node anteprima.mjs",
     "anteprima-partite": "node anteprima-partite.mjs"
   },

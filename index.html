@@ -437,16 +437,86 @@ const MODO_ADMIN = (() => {
   }
 })();
 const MKEY = "torinoMP:master";
-const chiaveAttiva = () => {
+/* KKEY: password del dirigente o codice del mister, vale per questa annata.
+   SOCKEY: password della società, vale per tutte; se non si sceglie «Ricorda» dura
+   finché l'app resta aperta. */
+const SOCKEY = "torinoMP:societa";
+const SOCTEMP = "torinoMP:societaTemporanea";
+const chiaveSocieta = () => {
   try {
-    return localStorage.getItem(KKEY) || localStorage.getItem(GKEY) || "";
+    return sessionStorage.getItem(SOCKEY) || localStorage.getItem(SOCKEY) || "";
   } catch (e) {
     return "";
   }
 };
+const scriviSocieta = (v, ricorda) => {
+  try {
+    sessionStorage.removeItem(SOCKEY);
+    localStorage.removeItem(SOCKEY);
+    if (v) (ricorda ? localStorage : sessionStorage).setItem(SOCKEY, v);
+    if (v && !ricorda) localStorage.setItem(SOCTEMP, "1");else localStorage.removeItem(SOCTEMP);
+  } catch (e) {}
+};
+/* toglie dal telefono le copie dei dati, tranne quelle delle annate con una password loro */
+const pulisciCopie = tieniNonInviate => {
+  try {
+    for (const k of Object.keys(localStorage)) {
+      const m = /^torinoMP:(db|allenamenti|presenzeInAttesa|pending):(.+)$/.exec(k);
+      if (!m || localStorage.getItem("torinoMP:chiave:" + m[2])) continue;
+      if (tieniNonInviate && (localStorage.getItem("torinoMP:pending:" + m[2]) || (localStorage.getItem("torinoMP:presenzeInAttesa:" + m[2]) || "[]") !== "[]")) continue;
+      localStorage.removeItem(k);
+    }
+  } catch (e) {}
+};
+// app chiusa senza «Ricorda»: alla riapertura l'accesso è scaduto e se ne vanno anche le copie
+try {
+  if (localStorage.getItem(SOCTEMP) && !chiaveSocieta()) {
+    localStorage.removeItem(SOCTEMP);
+    pulisciCopie(true);
+  }
+} catch (e) {}
+const chiaveStaff = () => {
+  try {
+    return chiaveSocieta() || localStorage.getItem(KKEY) || "";
+  } catch (e) {
+    return "";
+  }
+};
+const chiaveAttiva = () => {
+  try {
+    return chiaveStaff() || localStorage.getItem(GKEY) || "";
+  } catch (e) {
+    return "";
+  }
+};
+// per leggere basta anche il codice dei genitori, che però non salva nulla
+const chiaveLettura = () => {
+  try {
+    return chiaveAttiva() || localStorage.getItem(GENKEY) || "";
+  } catch (e) {
+    return "";
+  }
+};
+const leggiGenitore = () => {
+  try {
+    return localStorage.getItem(GENKEY) || "";
+  } catch (e) {
+    return "";
+  }
+};
+const nonScrive = ruolo => ["pubblico", "genitore", "ospite"].includes(ruolo);
 const LOGO = "data:image/png;base64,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";
 const LKEY = "torinoMP:db:" + (SQ ? SQ.id : "none");
 const KKEY = "torinoMP:chiave:" + (SQ ? SQ.id : "none");
+const GENKEY = "torinoMP:genitori:" + (SQ ? SQ.id : "none");
+// link mandato a genitori e mister: ?squadra=2015&entra=codice
+const ENTRA_URL = (() => {
+  try {
+    return (new URLSearchParams(location.search).get("entra") || "").trim();
+  } catch (e) {
+    return "";
+  }
+})();
 // recupero di quanto salvato prima che l'app gestisse piu squadre
 try {
   if (SQ && SQ.id === "2015") {
@@ -613,7 +683,7 @@ const H = () => ({
 /* Dicembre 2026: ognuno riceve solo i dati che gli servono (sql/supabase-partite.sql).
    Dirigente: tutto. Aiutante: niente relazioni e compleanni. Tutti gli altri: gare,
    risultati e convocati, senza minuti e marcatori. Una copia ridotta porta il campo
-   «vista» («aiutante» o «pubblica») e non può sostituire l'archivio completo. */
+   «vista» («aiutante», «pubblica» o «ospite») e non può sostituire l'archivio completo. */
 const CAMPI_GARA = ["id", "mod", "date", "opponent", "home", "address", "meetTime", "kickoffTime", "type", "tournament", "torneoId", "fase", "status", "squad", "periods", "durata", "cur", "clocks", "closedAt", "notes", "rigori"];
 const CAMPI_TORNEO = ["id", "mod", "nome", "date", "home", "address", "meetTime", "notes", "regole", "squad", "status", "periodi", "durata", "posizione", "nota", "closedAt", "creato"];
 const soloCampi = (o, campi) => {
@@ -630,7 +700,7 @@ const senza = (o, campo) => {
 };
 // stessa riduzione di partite_vista() sul server: serve per la copia già salvata sul telefono
 function vistaPubblica(d) {
-  if (!d || d.vista === "pubblica") return d;
+  if (!d || d.vista === "pubblica" || d.vista === "ospite") return d;
   const campo = !!(d.impostazioni && d.impostazioni.mostraCampo);
   return {
     ...soloCampi(d, ["version", "rosterMod", "impostazioni"]),
@@ -690,14 +760,20 @@ async function rpc(nome, corpo) {
    Se il server non ha ancora le funzioni nuove usa la lettura di prima e riduce qui. */
 async function cloudLoad(chiave) {
   const id = SQ ? SQ.id : "";
-  const k = chiave === undefined ? chiaveAttiva() : chiave;
+  const k = chiave === undefined ? chiaveLettura() : chiave;
   try {
     const r = await rpc("partite_leggi", {
       p_id: id,
       p_chiave: k
     });
     if (!r.ok) throw new Error("lettura non riuscita");
-    return await r.json();
+    const riga = await r.json();
+    // password della società cambiata: si torna all'accesso dell'annata, se c'è
+    if (chiave === undefined && k && k === chiaveSocieta() && !riga.societa) {
+      scriviSocieta("");
+      return await cloudLoad();
+    }
+    return riga;
   } catch (e) {
     if (e.message !== "manca-funzione") throw e;
   }
@@ -712,7 +788,7 @@ async function cloudLoad(chiave) {
   return {
     ...riga,
     ruolo: "da-verificare",
-    dati: k ? riga.dati : vistaPubblica(riga.dati)
+    dati: chiave || chiaveAttiva() ? riga.dati : vistaPubblica(riga.dati)
   };
 }
 async function cloudSave(db, chiave) {
@@ -1050,9 +1126,9 @@ function unisciLista(locL, remL, del) {
 }
 function unisci(loc, rem) {
   if (!rem) return loc;
-  if (!loc || loc.vista === "pubblica") return rem; // la copia dei genitori non porta modifiche
+  if (!loc || loc.vista === "pubblica" || loc.vista === "ospite") return rem; // la copia dei genitori non porta modifiche
   if (loc.vista === "aiutante" && !rem.vista) loc = rimettiRelazioni(loc, rem);
-  if (!loc.vista && rem.vista === "aiutante") loc = vistaAiutante(loc);
+  if (loc.vista !== "aiutante" && rem.vista === "aiutante") loc = vistaAiutante(loc);
   const del = {
     ...(rem.deleted || {})
   };
@@ -1088,17 +1164,17 @@ const uguali = (a, b) => {
   }
 };
 
-/* codice aiutante: 6 caratteri facili da leggere, solo minuscole e cifre */
-function generaCodice() {
+/* codici facili da leggere, solo minuscole e cifre: almeno 8 caratteri */
+function generaCodice(n = 8) {
   const alfabeto = "abcdefghjkmnpqrstuvwxyz23456789";
   let s = "";
-  const a = new Uint8Array(6);
+  const a = new Uint8Array(n);
   try {
     crypto.getRandomValues(a);
   } catch (e) {
-    for (let i = 0; i < 6; i++) a[i] = Math.floor(Math.random() * 256);
+    for (let i = 0; i < n; i++) a[i] = Math.floor(Math.random() * 256);
   }
-  for (let i = 0; i < 6; i++) s += alfabeto[a[i] % alfabeto.length];
+  for (let i = 0; i < n; i++) s += alfabeto[a[i] % alfabeto.length];
   return s;
 }
 async function cambiaCodiceGara(chiave, nuovo) {
@@ -6007,7 +6083,8 @@ function Icona({
   nome
 }) {
   const d = {
-    gare: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5",
+    gare: "M4 11.5 12 4l8 7.5M6 10v10h12V10M10 20v-6h4v6",
+    calendario: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5",
     storico: "M12 7v5l3 2M4 12a8 8 0 1 0 2.4-5.7L4 8.6M4 4v4.6h4.6",
     stats: "M5 20v-7M12 20V5M19 20v-10",
     squadra: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.4a3.5 3.5 0 0 1 0 6.2M18 14.6c2.1.8 3.5 2.7 3.5 5.4"
@@ -6119,7 +6196,8 @@ function Gare({
   openTorneo,
   readOnly,
   daCompilare,
-  vaiStorico
+  vaiStorico,
+  allenamento
 }) {
   const inCorso = v => v.m ? v.m.status === "live" : partiteDi(v.t, matches).some(m => m.status === "live");
   const tutte = [...matches.filter(m => m.status !== "done" && !m.torneoId).map(m => ({
@@ -6175,7 +6253,7 @@ function Gare({
       fontSize: 13,
       marginBottom: 14
     }
-  }, "La pagina si aggiorna da sola ogni 10 secondi."), !readOnly && /*#__PURE__*/React.createElement("div", {
+  }, "La pagina si aggiorna da sola ogni 10 secondi."), allenamento, !readOnly && /*#__PURE__*/React.createElement("div", {
     className: "flex gap2",
     style: {
       marginBottom: 14
@@ -6269,6 +6347,568 @@ function Gare({
       marginTop: 2
     }
   }, m.home ? "In casa" : "In trasferta", m.meetTime ? ` · ritrovo ${m.meetTime}` : "", " · ", m.squad.length, " convocati")))(v.m))));
+}
+
+/* ============================================================
+   Gennaio 2027 — allenamenti, presenze e accessi (sql/supabase-allenamenti.sql).
+   Piano, spostamenti e presenze stanno in tabelle loro, non nell'archivio delle gare:
+   mister e dirigente possono scrivere insieme senza sovrascriversi.
+   ============================================================ */
+const h = React.createElement;
+const ALKEY = "torinoMP:allenamenti:" + (SQ ? SQ.id : "none");
+const PRKEY = "torinoMP:presenzeInAttesa:" + (SQ ? SQ.id : "none");
+const leggiJson = (k, d) => {
+  try {
+    return JSON.parse(localStorage.getItem(k) || "null") || d;
+  } catch (e) {
+    return d;
+  }
+};
+const scriviJson = (k, v) => {
+  try {
+    localStorage.setItem(k, JSON.stringify(v));
+  } catch (e) {}
+};
+async function erroreRpc(r) {
+  let t = "";
+  try {
+    t = (await r.json()).message || "";
+  } catch (e) {}
+  const e = new Error(/chiave non valida/.test(t) ? "il codice di questo telefono non vale più" : t || "il server ha risposto " + r.status);
+  e.rifiutato = r.status >= 400 && r.status < 500;
+  return e;
+}
+async function leggiAllenamenti() {
+  const r = await rpc("partite_allenamenti", {
+    p_id: SQ ? SQ.id : "",
+    p_chiave: chiaveLettura()
+  });
+  if (!r.ok) throw await erroreRpc(r);
+  return await r.json();
+}
+async function salvaAllenamenti(azione, dati) {
+  const r = await rpc("partite_allenamenti_salva", {
+    p_id: SQ ? SQ.id : "",
+    p_chiave: chiaveAttiva(),
+    p_azione: azione,
+    p_dati: dati
+  });
+  if (!r.ok) throw await erroreRpc(r);
+  return await r.json();
+}
+
+/* ----- date ----- */
+const isoPiu = (iso, n) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
+const giornoSett = iso => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7; // 1 = lunedì
+};
+const lunediDi = iso => isoPiu(iso, 1 - giornoSett(iso));
+const senzaAnno = iso => fmtLong(iso).replace(/ \d{4}$/, "");
+const orario = a => a.inizio + (a.fine ? "–" + a.fine : "");
+const NOMI_GIORNI = ["", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+
+/* Gli allenamenti tra due date, con annullamenti e spostamenti. «chiave» è la data del
+   piano: resta la stessa anche se l'allenamento viene spostato. */
+function allenamentiTra(al, da, a) {
+  if (!al || !al.piano) return [];
+  const cambi = {};
+  for (const x of al.date || []) cambi[x.piano + "|" + x.data] = x;
+  const out = [];
+  const aggiungi = (p, chiave) => {
+    if (p.dal && chiave < p.dal || p.al && chiave > p.al || giornoSett(chiave) !== p.giorno) return;
+    if (!cambi[p.id + "|" + chiave] && (al.pause || []).some(z => z.dal <= chiave && chiave <= z.al)) return;
+    const c = cambi[p.id + "|" + chiave] || {};
+    const data = c.nuova_data || chiave;
+    if (data < da || data > a) return;
+    out.push({
+      id: p.id + "|" + chiave,
+      piano: p.id,
+      chiave,
+      data,
+      inizio: c.inizio || p.inizio,
+      fine: c.fine || (c.inizio ? "" : p.fine),
+      luogo: c.luogo || p.luogo,
+      indirizzo: c.luogo ? c.indirizzo || "" : p.indirizzo,
+      annullato: !!c.annullato,
+      spostato: !c.annullato && !!(c.nuova_data && c.nuova_data !== chiave || c.inizio && c.inizio !== p.inizio),
+      altroCampo: !c.annullato && !!(c.luogo && c.luogo !== p.luogo),
+      nota: c.nota || "",
+      cambiato: !!cambi[p.id + "|" + chiave],
+      base: p
+    });
+  };
+  for (const p of al.piano) {
+    const visti = {};
+    for (let g = da; g <= a; g = isoPiu(g, 1)) if (giornoSett(g) === p.giorno) visti[g] = 1;
+    // un allenamento spostato può arrivare da fuori dal periodo richiesto
+    for (const x of al.date || []) if (x.piano === p.id && x.nuova_data) visti[x.data] = 1;
+    Object.keys(visti).forEach(g => aggiungi(p, g));
+  }
+  return out.sort((x, y) => (x.data + x.inizio).localeCompare(y.data + y.inizio));
+}
+const presenzaDi = (al, a) => (al && al.presenze || []).find(p => p.piano === a.piano && p.data === a.chiave);
+function linkCalendarioAllenamento(a) {
+  const f = (d, o) => d.replace(/-/g, "") + "T" + o.replace(":", "") + "00";
+  const piu90 = () => {
+    const [x, y] = a.inizio.split(":").map(Number);
+    const t = Math.min(x * 60 + y + 90, 23 * 60 + 59);
+    return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
+  };
+  const p = new URLSearchParams({
+    action: "TEMPLATE",
+    text: "⚽ Allenamento – " + CLUB,
+    dates: f(a.data, a.inizio) + "/" + f(a.data, a.fine > a.inizio ? a.fine : piu90()),
+    details: "Allenamento · " + CLUB + " " + CAT + (a.nota ? "\n" + a.nota : ""),
+    ctz: "Europe/Rome"
+  });
+  if (a.indirizzo || a.luogo) p.set("location", a.indirizzo || a.luogo);
+  return "https://calendar.google.com/calendar/render?" + p.toString();
+}
+
+/* ----- pezzi comuni ----- */
+const scheda = {
+  background: C.sur,
+  border: "1px solid " + C.line,
+  boxShadow: OMBRA,
+  borderRadius: 18,
+  padding: 16,
+  marginBottom: 10
+};
+const legame = {
+  color: C.gr,
+  fontWeight: 700,
+  fontSize: 14,
+  minHeight: 44,
+  display: "inline-flex",
+  alignItems: "center",
+  textDecoration: "none",
+  background: "none",
+  border: "none",
+  padding: 0,
+  cursor: "pointer"
+};
+const Etichetta = ({ children, giallo }) => h("span", {
+  style: {
+    display: "inline-block",
+    background: giallo ? "#FFF4D6" : C.tint,
+    color: giallo ? "#7A5300" : C.gr,
+    borderRadius: 999,
+    padding: "4px 11px",
+    fontSize: 13,
+    fontWeight: 800,
+    marginBottom: 6
+  }
+}, children);
+const TitoloSez = ({ children }) => h("h2", {
+  style: {
+    fontSize: 16,
+    fontWeight: 800,
+    margin: "22px 0 10px"
+  }
+}, children);
+const Nota = ({ children }) => h("div", {
+  style: {
+    background: "#FFF4D6",
+    color: "#7A5300",
+    borderRadius: 14,
+    padding: "12px 14px",
+    fontSize: 14,
+    lineHeight: 1.45,
+    marginBottom: 12
+  }
+}, children);
+const Largo = p => h(Btn, {
+  ...p,
+  style: {
+    width: "100%",
+    ...(p.style || {})
+  }
+});
+const Campo = ({ label, valore, cambia, ...resto }) => h(Field, {
+  label
+}, h("input", {
+  style: inp,
+  "aria-label": label,
+  value: valore || "",
+  onChange: e => cambia(e.target.value),
+  ...resto
+}));
+
+function SchedaAllenamento({ a, staff, al, tot, apriPresenze, modifica, primo }) {
+  const pr = staff ? presenzaDi(al, a) : null;
+  const iniziabile = a.data <= oggiISO() && !a.annullato;
+  return h("div", {
+    style: scheda,
+    "data-allenamento": a.id
+  }, primo && h("div", null, h(Etichetta, null, traGiorni(a.data))), a.annullato && h("div", null, h(Etichetta, null, "Annullato")), !a.annullato && (a.spostato || a.altroCampo) && h("div", null, h(Etichetta, {
+    giallo: true
+  }, a.spostato ? "Spostato" : "Cambio campo")), h("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 700,
+      textDecoration: a.annullato ? "line-through" : "none",
+      color: a.annullato ? C.dim : C.txt
+    }
+  }, "Allenamento"), h("div", {
+    style: {
+      color: C.dim,
+      fontSize: 14,
+      marginTop: 3,
+      lineHeight: 1.45
+    }
+  }, cap(senzaAnno(a.data)), " · ", orario(a), !a.annullato && a.luogo ? h(React.Fragment, null, h("br"), a.luogo, a.indirizzo ? ", " + a.indirizzo : "") : null, a.spostato && a.data !== a.chiave ? h(React.Fragment, null, h("br"), "Era ", senzaAnno(a.chiave)) : null, a.nota ? h(React.Fragment, null, h("br"), a.nota) : null), pr && h("div", {
+    style: {
+      fontSize: 14,
+      fontWeight: 700,
+      marginTop: 6
+    }
+  }, "Presenti ", pr.presenti.length, " su ", pr.presenti.length + pr.assenti.length), !a.annullato && !staff && h("div", {
+    className: "flex",
+    style: {
+      gap: 20,
+      marginTop: 2,
+      marginBottom: -8
+    }
+  }, (a.indirizzo || a.luogo) && h("a", {
+    style: legame,
+    target: "_blank",
+    rel: "noopener",
+    href: "https://maps.google.com/?q=" + encodeURIComponent(a.indirizzo || a.luogo)
+  }, "Mappa"), a.data >= oggiISO() && h("a", {
+    style: legame,
+    target: "_blank",
+    rel: "noopener",
+    href: linkCalendarioAllenamento(a)
+  }, "Aggiungi al calendario")), staff && h("div", {
+    className: "flex gap2",
+    style: {
+      marginTop: 12
+    }
+  }, iniziabile && h(Btn, {
+    tone: pr ? "quiet" : "solid",
+    onClick: () => apriPresenze(a),
+    style: {
+      flex: 1
+    }
+  }, pr ? "Rivedi presenze" : "Segna presenze"), a.data >= isoPiu(oggiISO(), -7) && h(Btn, {
+    onClick: () => modifica(a),
+    style: {
+      flex: 1
+    }
+  }, "Sposta o annulla")));
+}
+
+/* ----- Calendario: allenamenti e gare insieme ----- */
+function Calendario({ al, roster, matches, tornei, staff, admin, apriGara, apriTorneo, apriPresenze, vaiPiano, vaiRiepilogo, salva }) {
+  const [filtro, setFiltro] = useState("tutto");
+  const [settimane, setSettimane] = useState(4);
+  const [passate, setPassate] = useState(false);
+  const [mod, setMod] = useState(null);
+  const oggi = oggiISO(), questa = lunediDi(oggi);
+  const da = passate ? isoPiu(questa, -28) : questa, a = isoPiu(questa, settimane * 7 - 1);
+  const haPiano = !!(al && al.piano);
+  const voci = [];
+  if (filtro !== "gare") for (const x of allenamentiTra(al, da, a)) voci.push({ d: x.data, o: x.inizio, a: x });
+  if (filtro !== "all") {
+    for (const m of matches) if (!m.torneoId && m.date >= da && m.date <= a) voci.push({ d: m.date, o: m.meetTime || m.kickoffTime || "", m });
+    for (const t of tornei) if (t.date >= da && t.date <= a) voci.push({ d: t.date, o: t.meetTime || "", t });
+  }
+  voci.sort((x, y) => (x.d + x.o).localeCompare(y.d + y.o));
+  const gruppi = [];
+  for (const v of voci) {
+    const l = lunediDi(v.d);
+    let g = gruppi.find(z => z.l === l);
+    if (!g) gruppi.push(g = { l, voci: [] });
+    g.voci.push(v);
+  }
+  const nome = l => l === questa ? "Questa settimana" : l === isoPiu(questa, 7) ? "Settimana prossima" : l === isoPiu(questa, -7) ? "Settimana scorsa" : "Settimana di " + senzaAnno(l);
+  const pause = haPiano && filtro !== "gare" ? al.pause.filter(p => p.al >= oggi && p.dal <= a) : [];
+  const gara = m => h("button", {
+    key: m.id,
+    onClick: () => apriGara(m.id),
+    style: { ...scheda, display: "block", width: "100%", textAlign: "left", color: C.txt, cursor: "pointer", borderLeft: "5px solid " + C.gr }
+  }, h("div", { style: { fontSize: 17, fontWeight: 700 } }, m.opponent || "Avversario"), h("div", {
+    style: { color: C.dim, fontSize: 14, marginTop: 3, lineHeight: 1.45 }
+  }, cap(senzaAnno(m.date)), " · ", typeLabel(m), h("br"), m.status === "done" ? risultatoTesto(m) : (m.home ? "In casa" : "In trasferta") + (m.meetTime ? " · ritrovo " + m.meetTime : m.kickoffTime ? " · inizio " + m.kickoffTime : "") + " · " + (m.squad || []).length + " convocati"));
+  const torneo = t => h("button", {
+    key: t.id,
+    onClick: () => apriTorneo(t.id),
+    style: { ...scheda, display: "block", width: "100%", textAlign: "left", color: C.txt, cursor: "pointer", borderLeft: "5px solid " + C.gr }
+  }, h("div", { style: { fontSize: 17, fontWeight: 700 } }, "🏅 ", t.nome || "Torneo"), h("div", {
+    style: { color: C.dim, fontSize: 14, marginTop: 3 }
+  }, cap(senzaAnno(t.date)), " · Torneo", t.meetTime ? " · ritrovo " + t.meetTime : ""));
+  return h(React.Fragment, null, h(Header, {
+    title: "Calendario",
+    sub: "Allenamenti e gare · " + CAT
+  }), h("div", {
+    className: "px4 py5"
+  }, haPiano && h(Seg, {
+    options: [{ v: "tutto", l: "Tutto" }, { v: "all", l: "Allenamenti" }, { v: "gare", l: "Gare" }],
+    value: filtro,
+    onChange: setFiltro
+  }), staff && haPiano && h("div", {
+    className: "flex gap2",
+    style: { marginTop: 10 }
+  }, admin && h(Btn, { onClick: vaiPiano, style: { flex: 1, padding: "12px 6px" } }, "Piano e codici"), h(Btn, {
+    onClick: vaiRiepilogo,
+    style: { flex: 1, padding: "12px 6px" }
+  }, "Presenze")), admin && !haPiano && h("div", { style: { marginTop: 12 } }, h(Nota, null, "Gli allenamenti non sono ancora attivi: manca lo script «supabase-allenamenti.sql» su Supabase, oppure non c'è rete.")), admin && haPiano && !al.piano.length && h("div", {
+    style: { ...scheda, marginTop: 14 }
+  }, h("b", null, "Scrivi il piano della stagione"), h("div", { style: { color: C.dim, fontSize: 14, margin: "4px 0 12px" } }, "Giorni, orari e campo si scrivono una volta sola."), h(Largo, {
+    tone: "solid",
+    onClick: vaiPiano
+  }, "Aggiungi gli allenamenti")), pause.map(p => h("div", { key: p.id, style: { marginTop: 14 } }, h(Nota, null, h("b", null, p.testo || "Pausa"), ": niente allenamenti da ", senzaAnno(p.dal), " a ", senzaAnno(p.al), "."))), staff && haPiano && h("button", {
+    style: { ...legame, marginTop: 6 },
+    onClick: () => setPassate(!passate)
+  }, passate ? "Nascondi le settimane passate" : "Mostra le ultime 4 settimane"), !gruppi.length && h("div", {
+    style: { color: C.dim, fontSize: 15, marginTop: 18 }
+  }, "Nessun impegno nelle prossime " + settimane + " settimane."), gruppi.map(g => h("section", { key: g.l }, h(TitoloSez, null, nome(g.l)), g.voci.map(v => v.a ? h(SchedaAllenamento, {
+    key: v.a.id,
+    a: v.a,
+    staff,
+    al,
+    apriPresenze,
+    modifica: setMod
+  }) : v.m ? gara(v.m) : torneo(v.t)))), settimane < 26 && h("div", { className: "mt4" }, h(Largo, {
+    onClick: () => setSettimane(settimane + 4)
+  }, "Mostra altre 4 settimane"))), mod && h(ModificaData, {
+    a: mod,
+    salva,
+    chiudi: () => setMod(null)
+  }));
+}
+
+/* ----- una sola data: annulla, sposta, rimetti ----- */
+function ModificaData({ a, salva, chiudi }) {
+  const [sposta, setSposta] = useState(a.spostato || a.altroCampo);
+  const [v, setV] = useState({ nuova_data: a.data, inizio: a.inizio, fine: a.fine, luogo: a.luogo, indirizzo: a.indirizzo, nota: a.nota });
+  const [msg, setMsg] = useState("");
+  const [occupato, setOccupato] = useState(false);
+  const set = k => x => setV({ ...v, [k]: x });
+  const manda = async (azione, extra) => {
+    setOccupato(true);
+    const r = await salva(azione, { piano: a.piano, data: a.chiave, ...extra });
+    setOccupato(false);
+    if (r === "ok") chiudi();else setMsg(r);
+  };
+  return h(Sheet, {
+    onClose: chiudi,
+    title: "Allenamento di " + senzaAnno(a.chiave)
+  }, h(Field, { label: "Nota per i genitori (facoltativa)" }, h("input", {
+    style: inp,
+    maxLength: 120,
+    value: v.nota,
+    placeholder: "per esempio: campo non disponibile",
+    onChange: e => set("nota")(e.target.value)
+  })), sposta ? h(React.Fragment, null, h(Campo, { label: "Giorno", type: "date", valore: v.nuova_data, cambia: set("nuova_data") }), h("div", { className: "grid g2 gap2" }, h(Campo, { label: "Inizio", type: "time", valore: v.inizio, cambia: set("inizio") }), h(Campo, { label: "Fine", type: "time", valore: v.fine, cambia: set("fine") })), h(Campo, { label: "Campo o palestra", valore: v.luogo, cambia: x => setV({ ...v, luogo: x, indirizzo: x !== a.base.luogo && v.indirizzo === a.base.indirizzo ? "" : v.indirizzo }), maxLength: 80 }), h(Campo, { label: "Indirizzo", valore: v.indirizzo, cambia: set("indirizzo"), maxLength: 160 }), h(Largo, {
+    tone: "solid",
+    disabled: occupato || !v.nuova_data || !v.inizio,
+    onClick: () => manda("data", { ...v, annullato: false })
+  }, "Salva lo spostamento")) : h(React.Fragment, null, !a.annullato && h(Largo, {
+    tone: "solid",
+    disabled: occupato,
+    onClick: () => manda("data", { annullato: true, nota: v.nota })
+  }, "Annulla l'allenamento"), h("div", { className: "mt2" }, h(Largo, { onClick: () => setSposta(true) }, "Sposta o cambia campo"))), a.cambiato && h("div", { className: "mt2" }, h(Largo, {
+    disabled: occupato,
+    onClick: () => manda("ripristina", {})
+  }, "Rimetti come da piano")), msg && h("div", { role: "alert", style: { color: C.gr, fontSize: 14, marginTop: 12 } }, msg), h("div", { style: { color: C.dim, fontSize: 13, marginTop: 12 } }, "I genitori lo leggono nel calendario. L'app non manda ancora avvisi per gli allenamenti: se è urgente, scrivi anche nel gruppo."), h("div", { className: "mt2" }, h(Largo, { tone: "ghost", onClick: chiudi }, "Chiudi")));
+}
+
+/* ----- presenze: si parte da tutti presenti, un tocco per chi manca ----- */
+function Presenze({ a, al, roster, salva, onBack }) {
+  const pr = presenzaDi(al, a);
+  const [assenti, setAssenti] = useState(() => pr ? roster.filter(p => !pr.presenti.includes(p.id)).map(p => p.id) : []);
+  const [msg, setMsg] = useState("");
+  const [occupato, setOccupato] = useState(false);
+  const lista = [...roster].sort((x, y) => x.name.localeCompare(y.name, "it"));
+  return h(React.Fragment, null, h(Header, {
+    title: "Presenze",
+    sub: cap(senzaAnno(a.data)) + " · " + a.inizio,
+    onBack
+  }), h("div", {
+    className: "px4 py5"
+  }, h("div", {
+    className: "flex ic jb",
+    style: { marginBottom: 12, gap: 10 }
+  }, h("b", { style: { fontSize: 20 }, "aria-live": "polite" }, lista.length - assenti.length, " presenti su ", lista.length), h("span", { style: { color: C.dim, fontSize: 14 } }, "Tocca chi manca")), !lista.length && h("div", { style: { color: C.dim } }, "La rosa è vuota."), lista.map(p => {
+    const manca = assenti.includes(p.id);
+    return h("button", {
+      key: p.id,
+      "aria-pressed": !manca,
+      onClick: () => {
+        setMsg("");
+        setAssenti(manca ? assenti.filter(x => x !== p.id) : [...assenti, p.id]);
+      },
+      className: "flex ic jb",
+      style: { width: "100%", minHeight: 50, padding: "0 16px", marginBottom: 7, borderRadius: 14, fontSize: 16, textAlign: "left", cursor: "pointer", background: manca ? "#fff" : C.gr, color: manca ? C.txt : "#fff", border: "1px solid " + (manca ? C.line : C.gr) }
+    }, h("b", null, p.name), h("span", null, manca ? "Assente" : "✓ Presente"));
+  }), h("div", { className: "mt4" }, h(Largo, {
+    tone: "solid",
+    disabled: occupato || !lista.length,
+    style: { padding: "16px 0" },
+    onClick: async () => {
+      setOccupato(true);
+      const r = await salva("presenze", { piano: a.piano, data: a.chiave, presenti: lista.filter(p => !assenti.includes(p.id)).map(p => p.id), assenti: lista.filter(p => assenti.includes(p.id)).map(p => p.id) });
+      setOccupato(false);
+      if (r === "ok") onBack();else setMsg(r);
+    }
+  }, occupato ? "Salvo…" : "Salva presenze")), msg && h("div", { role: "alert", style: { color: C.gr, fontSize: 14, marginTop: 12 } }, msg), h("div", { className: "mt4" }, h(Nota, null, "Le vedono solo mister, dirigente e società. Il motivo dell'assenza non si scrive."))));
+}
+
+/* ----- riepilogo: in ordine alfabetico, non è una classifica ----- */
+function RiepilogoPresenze({ al, roster, onBack }) {
+  const fatti = (al && al.presenze || []).slice().sort((x, y) => x.data.localeCompare(y.data));
+  const lista = [...roster].sort((x, y) => x.name.localeCompare(y.name, "it"));
+  const conta = p => ({ si: fatti.filter(f => f.presenti.includes(p.id)).length, tot: fatti.filter(f => f.presenti.includes(p.id) || f.assenti.includes(p.id)).length });
+  const csv = () => {
+    const q = x => "\"" + String(x).replace(/^([=+\-@])/, "'$1").replace(/"/g, "\"\"") + "\"";
+    const righe = [["Giocatore", ...fatti.map(f => fmtDate(f.data)), "Presenze", "Allenamenti"], ...lista.map(p => [p.name, ...fatti.map(f => f.presenti.includes(p.id) ? "P" : f.assenti.includes(p.id) ? "A" : ""), conta(p).si, conta(p).tot])];
+    download("\ufeff" + righe.map(r => r.map(q).join(";")).join("\r\n"), "presenze-" + CAT + "-" + oggiISO() + ".csv", "text/csv;charset=utf-8");
+  };
+  return h(React.Fragment, null, h(Header, {
+    title: "Presenze agli allenamenti",
+    sub: fatti.length === 1 ? "1 allenamento segnato" : fatti.length + " allenamenti segnati",
+    onBack
+  }), h("div", { className: "px4 py5" }, !fatti.length ? h("div", { style: { color: C.dim, fontSize: 15 } }, "Ancora nessuna presenza. Si segnano dal Calendario, dal giorno dell'allenamento in poi.") : h(React.Fragment, null, h("div", { style: { ...scheda, padding: "4px 16px" } }, lista.map((p, i) => h("div", {
+    key: p.id,
+    className: "flex ic jb",
+    style: { minHeight: 46, borderTop: i ? "1px solid " + C.line : "none", fontSize: 16 }
+  }, h("span", null, p.name), h("b", { className: "num" }, conta(p).si, " su ", conta(p).tot)))), h(Largo, { onClick: csv }, "Scarica per Excel"), h("div", { className: "mt4" }, h(Nota, null, "In ordine alfabetico, solo per lo staff. Le presenze non sono nel backup delle gare: per conservarle usa «Scarica per Excel».")))));
+}
+
+/* ----- piano della stagione e codici: solo dirigente ----- */
+function PianoAllenamenti({ al, salva, onBack }) {
+  const [form, setForm] = useState(null);
+  const [pausa, setPausa] = useState(null);
+  const [togli, setTogli] = useState(null);
+  const [nuovaPwd, setNuovaPwd] = useState("");
+  const [msg, setMsg] = useState("");
+  const [occupato, setOccupato] = useState(false);
+  const acc = al.accessi || {};
+  const fai = async (azione, dati, bene) => {
+    setOccupato(true);
+    setMsg("");
+    const r = await salva(azione, dati);
+    setOccupato(false);
+    if (r !== "ok") return setMsg(r), false;
+    setMsg(bene || "Salvato.");
+    return true;
+  };
+  const oggi = oggiISO();
+  const attivi = al.piano.filter(p => !p.al || p.al >= oggi);
+  const singolo = p => p.dal && p.dal === p.al;
+  const nuovo = uno => setForm({ id: uid(), uno, giorno: 2, inizio: "", fine: "", luogo: attivi[0] ? attivi[0].luogo : "", indirizzo: attivi[0] ? attivi[0].indirizzo : "", dal: "", al: "" });
+  const salvaForm = async () => {
+    const f = form.uno ? { ...form, giorno: giornoSett(form.dal), al: form.dal } : form;
+    if (await fai("piano", { id: f.id, giorno: f.giorno, inizio: f.inizio, fine: f.fine, luogo: f.luogo.trim(), indirizzo: f.indirizzo.trim(), dal: f.dal, al: f.al })) setForm(null);
+  };
+  const riga = p => h("div", { key: p.id, style: scheda }, h("div", { className: "flex ic jb" }, h("b", { style: { fontSize: 17 } }, singolo(p) ? cap(senzaAnno(p.dal)) : NOMI_GIORNI[p.giorno]), h("button", {
+    style: legame,
+    onClick: () => setForm({ ...p, uno: singolo(p), dal: p.dal || "", al: p.al || "" })
+  }, "Modifica")), h("div", { style: { color: C.dim, fontSize: 14, lineHeight: 1.45 } }, orario(p), p.luogo ? " · " + p.luogo : "", !singolo(p) && (p.dal || p.al) ? h(React.Fragment, null, h("br"), p.dal ? "dal " + fmtDate(p.dal) + " " : "", p.al ? "fino al " + fmtDate(p.al) : "") : null));
+  const linkCon = c => location.origin + location.pathname + "?squadra=" + encodeURIComponent(SQ.id) + "&entra=" + c;
+  const testi = {
+    genitori: c => "Ciao a tutti! Da oggi nell'app della squadra trovate anche gli allenamenti, con orari e campo. Per proteggere i ragazzi, calendario, luoghi e convocati si vedono solo con il codice della squadra.\n\nAprite questo link una volta:\n" + linkCon(c) + "\n\nSe l'app è già sulla schermata Home, apritela e scrivete il codice: " + c + "\n\nPer favore non girate il link fuori dal gruppo.",
+    mister: c => "Ciao mister! Questo è il tuo accesso personale all'app della squadra:\n" + linkCon(c) + "\n\nDal Calendario segni le presenze e puoi spostare o annullare un allenamento. Trovi anche convocazioni, rosa, diretta, statistiche e relazioni.\n\nSe l'app è già sulla schermata Home, aprila e scrivi il codice: " + c + "\n\nÈ solo per te: non girarlo."
+  };
+  testi.dirigente = c => "Ciao! Questo è il tuo accesso da dirigente all'annata " + CAT + ":\n" + linkCon(c) + "\n\nLa password è: " + c + "\n\nÈ solo per te: non girarla.";
+  const accesso = (chi, titolo, spiega) => {
+    const c = acc[chi];
+    return h("div", { style: scheda }, h("b", { style: { fontSize: 17 } }, titolo), h("div", { style: { color: C.dim, fontSize: 14, lineHeight: 1.45, margin: "4px 0 12px" } }, spiega), c && h("div", { className: "num", style: { fontSize: 22, fontWeight: 800, letterSpacing: 2, marginBottom: 12 } }, c), c ? h(React.Fragment, null, h(Largo, {
+      tone: "solid",
+      onClick: async () => {
+        const e = await condividiTesto(testi[chi](c), "Accesso all'app");
+        setMsg(e === "copiato" ? "Messaggio copiato: incollalo su WhatsApp." : e === "condiviso" ? "Messaggio pronto." : e === "annullato" ? "" : "Non riesco a condividere: copia il codice a mano.");
+      }
+    }, "Prepara il messaggio"), h("div", { className: "grid g2 gap2 mt2" }, h(Btn, { onClick: () => setTogli({ cosa: "nuovo", chi }) }, "Codice nuovo"), h(Btn, { tone: "ghost", onClick: () => setTogli({ cosa: "togli", chi }) }, "Togli"))) : h(Largo, {
+      tone: "solid",
+      disabled: occupato,
+      onClick: () => chi === "genitori" ? setTogli({ cosa: "primo", chi }) : fai("codice", { chi, codice: generaCodice(8) }, "Codice creato: ora prepara il messaggio.")
+    }, "Crea il codice"));
+  };
+  const domande = {
+    primo: ["Creare il codice dei genitori?", "Da subito chi apre l'app senza codice vede solo i risultati delle gare finite. Manda il messaggio nel gruppo appena lo hai creato.", "Sì, crea il codice"],
+    nuovo: ["Creare un codice nuovo?", "Il codice vecchio e i link già mandati smettono di funzionare: poi va mandato quello nuovo.", "Sì, codice nuovo"]
+  };
+  const d = togli && (togli.chi === "dirigente" ? ["Creare una password nuova?", "Quella attuale del dirigente smette di funzionare subito: poi va mandata quella nuova.", "Sì, password nuova"] : togli.cosa === "togli" ? togli.chi === "genitori" ? ["Togliere il codice dei genitori?", "Convocati e luoghi delle gare tornano visibili a chiunque apra il link. Gli allenamenti spariscono dal calendario dei genitori.", "Sì, togli il codice"] : ["Togliere l'accesso al mister?", "Il suo codice smette di funzionare. Quello che ha già segnato resta.", "Sì, togli l'accesso"] : domande[togli.cosa]);
+  const set = k => x => setForm({ ...form, [k]: x });
+  return h(React.Fragment, null, h(Header, { title: "Piano e codici", sub: "Allenamenti · " + CAT, onBack }), h("div", { className: "px4 py5" }, msg && h("div", { role: "status", style: { color: C.gr, fontWeight: 700, fontSize: 14, marginBottom: 12 } }, msg), h("h2", { style: { fontSize: 16, fontWeight: 800, margin: "0 0 10px" } }, "Ogni settimana"), attivi.filter(p => !singolo(p)).map(riga), h(Largo, { onClick: () => nuovo(false) }, "Aggiungi un giorno"), h(TitoloSez, null, "Allenamenti in più"), attivi.filter(singolo).map(riga), h(Largo, { onClick: () => nuovo(true) }, "Aggiungi una data"), h(TitoloSez, null, "Pause"), al.pause.filter(p => p.al >= oggi).map(p => h("div", { key: p.id, style: scheda, className: "flex ic jb" }, h("div", null, h("b", null, p.testo || "Pausa"), h("div", { style: { color: C.dim, fontSize: 14 } }, "dal ", fmtDate(p.dal), " al ", fmtDate(p.al))), h("button", {
+    style: legame,
+    onClick: () => fai("togli_pausa", { id: p.id }, "Pausa tolta.")
+  }, "Togli"))), h(Largo, { onClick: () => setPausa({ id: uid(), dal: "", al: "", testo: "" }) }, "Aggiungi una pausa"), h(TitoloSez, null, "Chi può entrare"), accesso("genitori", "Genitori", "Con il codice vedono calendario, luoghi, convocati e risultati. Mai presenze, minuti e relazioni."), accesso("mister", "Mister", "Accesso personale, con gli stessi poteri del dirigente in questa annata: gare, rosa, presenze, relazioni e codici."), al.societa && h("div", { style: scheda }, h("b", { style: { fontSize: 17 } }, "Dirigente"), h("div", { style: { color: C.dim, fontSize: 14, lineHeight: 1.45, margin: "4px 0 12px" } }, "La password in uso non si può leggere. Se è andata persa, o se il dirigente cambia, creane una nuova."), nuovaPwd ? h(React.Fragment, null, h("div", { className: "num", style: { fontSize: 20, fontWeight: 800, letterSpacing: 1, marginBottom: 12, overflowWrap: "anywhere" } }, nuovaPwd), h(Largo, {
+    tone: "solid",
+    onClick: async () => {
+      const e = await condividiTesto(testi.dirigente(nuovaPwd), "Accesso all'app");
+      setMsg(e === "copiato" ? "Messaggio copiato." : "");
+    }
+  }, "Prepara il messaggio")) : h(Largo, { disabled: occupato, onClick: () => setTogli({ cosa: "nuovo", chi: "dirigente" }) }, "Password nuova"))), form && h(Sheet, {
+    onClose: () => setForm(null),
+    title: form.uno ? "Allenamento in più" : "Allenamento settimanale"
+  }, form.uno ? h(Campo, { label: "Giorno", type: "date", valore: form.dal, cambia: set("dal") }) : h(Field, { label: "Giorno della settimana" }, h("select", {
+    style: inp,
+    "aria-label": "Giorno della settimana",
+    value: form.giorno,
+    onChange: e => set("giorno")(Number(e.target.value))
+  }, NOMI_GIORNI.slice(1).map((n, i) => h("option", { key: n, value: i + 1 }, n)))), h("div", { className: "grid g2 gap2" }, h(Campo, { label: "Inizio", type: "time", valore: form.inizio, cambia: set("inizio") }), h(Campo, { label: "Fine", type: "time", valore: form.fine, cambia: set("fine") })), h(Campo, { label: "Campo o palestra", valore: form.luogo, cambia: set("luogo"), maxLength: 80 }), h(Campo, { label: "Indirizzo (per la mappa)", valore: form.indirizzo, cambia: set("indirizzo"), maxLength: 160 }), !form.uno && h("div", { className: "grid g2 gap2" }, h(Campo, { label: "Dal (facoltativo)", type: "date", valore: form.dal, cambia: set("dal") }), h(Campo, { label: "Al (facoltativo)", type: "date", valore: form.al, cambia: set("al") })), msg && h("div", { role: "alert", style: { color: C.gr, fontSize: 14, marginBottom: 10 } }, msg), h(Largo, {
+    tone: "solid",
+    disabled: occupato || !form.inizio || form.uno && !form.dal,
+    onClick: salvaForm
+  }, "Salva"), al.piano.some(p => p.id === form.id) && h("div", { className: "mt2" }, h(Largo, {
+    tone: "ghost",
+    disabled: occupato,
+    onClick: async () => {
+      if (await fai("togli_piano", { id: form.id }, "Tolto dal piano. Le presenze già segnate restano.")) setForm(null);
+    }
+  }, "Togli dal piano"))), pausa && h(Sheet, {
+    onClose: () => setPausa(null),
+    title: "Pausa degli allenamenti"
+  }, h(Campo, { label: "Perché (facoltativo)", valore: pausa.testo, cambia: x => setPausa({ ...pausa, testo: x }), placeholder: "per esempio: vacanze di Pasqua", maxLength: 80 }), h("div", { className: "grid g2 gap2" }, h(Campo, { label: "Dal", type: "date", valore: pausa.dal, cambia: x => setPausa({ ...pausa, dal: x }) }), h(Campo, { label: "Al", type: "date", valore: pausa.al, cambia: x => setPausa({ ...pausa, al: x }) })), msg && h("div", { role: "alert", style: { color: C.gr, fontSize: 14, marginBottom: 10 } }, msg), h(Largo, {
+    tone: "solid",
+    disabled: occupato || !pausa.dal || !pausa.al,
+    onClick: async () => {
+      if (await fai("pausa", pausa)) setPausa(null);
+    }
+  }, "Salva la pausa")), d && h(Conferma, {
+    titolo: d[0],
+    testo: d[1],
+    si: d[2],
+    onSi: () => {
+      const t = togli, codice = t.cosa === "togli" ? null : generaCodice(t.chi === "genitori" ? 8 : 12);
+      setTogli(null);
+      fai("codice", { chi: t.chi, codice }, t.cosa === "togli" ? "Codice tolto." : "Fatto: ora prepara il messaggio.").then(bene => bene && t.chi === "dirigente" && setNuovaPwd(codice));
+    },
+    onNo: () => setTogli(null)
+  }));
+}
+
+/* ----- chi apre l'app senza codice ----- */
+function IngressoCodice({ entra, soloRisultati, messaggio }) {
+  const [codice, setCodice] = useState("");
+  const [msg, setMsg] = useState(messaggio || "");
+  const [occupato, setOccupato] = useState(false);
+  const prova = async () => {
+    setOccupato(true);
+    setMsg("");
+    const r = await entra(codice);
+    if (r !== "ok") {
+      setOccupato(false);
+      setMsg(r);
+    }
+  };
+  return h(React.Fragment, null, h(Header, { title: CLUB, sub: CAT }), h("div", { className: "px4 py5" }, h("div", { style: { ...scheda, padding: 20, marginTop: 8 } }, h("h2", { style: { fontSize: 21, fontWeight: 800, margin: "0 0 6px" } }, "Benvenuto"), h("div", { style: { color: C.dim, fontSize: 15, lineHeight: 1.45, marginBottom: 16 } }, "Orari, luoghi e convocazioni sono riservati alle famiglie della squadra."), h("form", {
+    onSubmit: e => {
+      e.preventDefault();
+      if (codice.trim() && !occupato) prova();
+    }
+  }, h(Campo, { label: "Codice della squadra", valore: codice, cambia: setCodice, autoCapitalize: "none", autoCorrect: "off", autoComplete: "off", spellCheck: false }), h(Largo, {
+    tone: "solid",
+    disabled: occupato || !codice.trim(),
+    style: { padding: "15px 0" }
+  }, occupato ? "Controllo…" : "Entra")), msg && h("div", { role: "alert", style: { color: C.gr, fontSize: 14, fontWeight: 700, marginTop: 12 } }, msg), h("div", { style: { color: C.dim, fontSize: 14, marginTop: 14 } }, "Il codice te lo manda il dirigente. Questo telefono lo ricorda.")), h(Largo, { onClick: soloRisultati }, "Vedi solo i risultati")));
 }
 
 /* ---------------- storico ---------------- */
@@ -7300,9 +7940,12 @@ function Team({
   sincronizza,
   gara,
   impostazioni,
-  setImpostazioni
+  setImpostazioni,
+  ruolo
 }) {
   const [vista, setVista] = useState("rosa");
+  const [esciComunque, setEsciComunque] = useState(false);
+  const accesso = !cloud ? "" : admin && chiaveSocieta() ? "Sei entrato come società" : admin && ruolo === "mister" ? "Sei entrato come mister" : !admin && leggiGenitore() ? "Sei entrato con il codice della squadra" : "";
   const [name, setName] = useState("");
   const [imp, setImp] = useState(false);
   const [testo, setTesto] = useState("");
@@ -7376,11 +8019,16 @@ function Team({
     }
   }
   async function nuovoCodice(disattiva) {
-    const k = localStorage.getItem(KKEY) || "";
-    const c = disattiva ? null : generaCodice();
+    const c = disattiva ? null : generaCodice(8);
     setMsg(disattiva ? "Disattivo il codice…" : "Creo il codice nuovo…");
     try {
-      await cambiaCodiceGara(k, c);
+      try {
+        await salvaAllenamenti("codice", { chi: "aiutante", codice: c });
+      } catch (e) {
+        // senza lo script degli allenamenti si usa la funzione di prima
+        if (e.message !== "manca-funzione") throw e;
+        await cambiaCodiceGara(chiaveAttiva(), c);
+      }
       salvaCodice(c || "");
       if (disattiva) setMsg("Codice aiutante disattivato: i vecchi link non funzionano più.");else {
         setMsg("Codice nuovo attivo. Il messaggio per l'aiutante è pronto.");
@@ -7415,7 +8063,34 @@ function Team({
     }],
     value: vista,
     onChange: setVista
-  })), vista === "rosa" && /*#__PURE__*/React.createElement(React.Fragment, null, !admin && /*#__PURE__*/React.createElement("div", {
+  })), vista === "imp" && accesso && h("div", {
+    style: scheda
+  }, h("b", null, accesso), h("div", {
+    style: {
+      color: C.dim,
+      fontSize: 14,
+      margin: "4px 0 12px"
+    }
+  }, chiaveSocieta() ? "Vedi e modifichi tutte le annate. Per passare a un'altra usa «Cambia annata», qui sotto." : "Se il telefono non è tuo, esci quando hai finito."), h(Largo, {
+    onClick: () => {
+      let sospese = false;
+      try {
+        sospese = !!localStorage.getItem(PKEY) || leggiJson(PRKEY, []).length > 0;
+      } catch (e) {}
+      if (admin && sospese && !esciComunque) {
+        setEsciComunque(true);
+        setMsg("Ci sono modifiche non ancora inviate: uscendo si perdono. Aspetta la rete, oppure premi di nuovo «Esci».");
+        return;
+      }
+      try {
+        scriviSocieta("");
+        localStorage.removeItem(KKEY);
+        localStorage.removeItem(GENKEY);
+      } catch (e) {}
+      pulisciCopie();
+      location.reload();
+    }
+  }, "Esci")), vista === "rosa" && /*#__PURE__*/React.createElement(React.Fragment, null, !admin && /*#__PURE__*/React.createElement("div", {
     style: {
       background: C.tint,
       border: "1px solid " + C.gr,
@@ -7615,7 +8290,7 @@ function Team({
     style: {
       flex: 1
     }
-  }, "Cambia annata"))), cloud && /*#__PURE__*/React.createElement(React.Fragment, null, titoloSez(admin ? "Chiave di scrittura" : "Sei il dirigente?"), /*#__PURE__*/React.createElement(Field, {
+  }, "Cambia annata"))), cloud && !(admin && accesso) && /*#__PURE__*/React.createElement(React.Fragment, null, titoloSez(admin ? "Chiave di scrittura" : "Sei il dirigente o il mister?"), /*#__PURE__*/React.createElement(Field, {
     label: admin ? "La chiave che sblocca le modifiche su questo telefono" : "Inserisci la chiave ricevuta dalla società per sbloccare le modifiche"
   }, /*#__PURE__*/React.createElement("input", {
     style: inp,
@@ -7633,8 +8308,16 @@ function Team({
       width: "100%"
     },
     onClick: async () => {
+      // la password della società non si salva come password di una sola annata
+      const riga = chiave ? await cloudLoad(chiave.trim()).catch(() => null) : null;
+      if (riga && riga.societa) {
+        scriviSocieta(chiave.trim());
+        localStorage.removeItem(KKEY);
+        location.reload();
+        return;
+      }
       localStorage.setItem(KKEY, chiave);
-      setAdmin(!!chiave);
+      setAdmin(!!chiaveStaff());
       if (!chiave) {
         setMsg("Modalità sola lettura.");
         return;
@@ -7922,7 +8605,50 @@ function ScegliSquadra() {
     style: {
       width: "100%"
     }
-  }, "Entra"))));
+  }, "Entra")), h(EntraSocieta, {
+    elenco
+  })));
+}
+
+/* la società entra una volta e apre ogni annata */
+function EntraSocieta({ elenco }) {
+  const [dentro, setDentro] = useState(!!chiaveSocieta());
+  const [aperto, setAperto] = useState(false);
+  const [pwd, setPwd] = useState("");
+  const [ricorda, setRicorda] = useState(false);
+  const [msg, setMsg] = useState("");
+  if (!cloud) return null;
+  if (dentro) return h("div", { style: { ...scheda, marginTop: 22 } }, h("b", null, "Sei entrato come società"), h("div", { style: { color: C.dim, fontSize: 14, margin: "4px 0 12px" } }, "Scegli un'annata: la vedi e la modifichi come il suo dirigente."), h(Largo, {
+    onClick: () => {
+      scriviSocieta("");
+      pulisciCopie(true);
+      setDentro(false);
+    }
+  }, "Esci"));
+  if (!aperto) return h("div", { className: "mt5" }, h(Largo, { tone: "ghost", onClick: () => setAperto(true) }, "Accesso società"));
+  return h("form", {
+    style: { ...scheda, marginTop: 22 },
+    onSubmit: async e => {
+      e.preventDefault();
+      setMsg("Controllo…");
+      try {
+        const r = await rpc("partite_leggi", { p_id: elenco && elenco[0] || "", p_chiave: pwd.trim() });
+        if (!r.ok) throw new Error();
+        if (!(await r.json()).societa) return setMsg("Password non valida.");
+        scriviSocieta(pwd.trim(), ricorda);
+        setPwd("");
+        setMsg("");
+        setDentro(true);
+      } catch (x) {
+        setMsg("Non riesco a controllare: riprova appena c'è rete.");
+      }
+    }
+  }, h(Campo, { label: "Password della società", type: "password", valore: pwd, cambia: setPwd, autoComplete: "current-password" }), h("label", { className: "flex ic gap2", style: { minHeight: 44, fontSize: 15, marginBottom: 10 } }, h("input", {
+    type: "checkbox",
+    checked: ricorda,
+    onChange: e => setRicorda(e.target.checked),
+    style: { width: 22, height: 22, accentColor: C.gr }
+  }), "Ricorda su questo telefono"), h(Largo, { tone: "solid", disabled: !pwd.trim() }, "Entra"), msg && h("div", { role: "alert", style: { color: C.gr, fontSize: 14, marginTop: 12 } }, msg), h("div", { style: { color: C.dim, fontSize: 13, marginTop: 12 } }, "Apre i dati di tutte le annate. Senza «Ricorda» vale finché chiudi l'app: usalo così sui telefoni non tuoi."));
 }
 function Amministrazione() {
   const [master, setMaster] = useState(() => {
@@ -8657,7 +9383,7 @@ function App() {
   const [db, setDbState] = useState(null);
   const [tab, setTab] = useState("gare");
   const [screen, setScreen] = useState(null);
-  const [chiaveAdmin, setAdmin] = useState(!cloud || !!localStorage.getItem(KKEY));
+  const [chiaveAdmin, setAdmin] = useState(!cloud || !!chiaveStaff());
   const [stato, setStato] = useState("");
   const [pending, setPendingState] = useState(leggiPending());
   const [errSync, setErrSync] = useState("");
@@ -8669,7 +9395,11 @@ function App() {
     }
   });
   // con una copia ridotta non si modifica: servono i dati completi, che il server dà solo con la chiave giusta
-  const admin = chiaveAdmin && !(db && db.vista);
+  const admin = chiaveAdmin && !(db && db.vista); // dirigente, mister o società: stessi poteri nell'annata
+  const [al, setAlState] = useState(() => leggiJson(ALKEY, null));
+  const [soloRisultati, setSoloRisultati] = useState(false);
+  const [msgEntra, setMsgEntra] = useState("");
+  const [attesaEntra, setAttesaEntra] = useState(!!(cloud && ENTRA_URL));
   const operatore = codiceGara && !(db && db.vista === "pubblica");
   const [autoCodice, setAutoCodice] = useState(() => {
     if (!(cloud && MODO_AIUTANTE && CODICE_URL)) return false;
@@ -8696,6 +9426,81 @@ function App() {
     scriviPending(n);
     setPendingState(n);
   };
+  /* allenamenti: si leggono all'apertura, al cambio di accesso, ogni minuto e al ritorno della rete */
+  const alTempo = useRef(0);
+  const setAl = v => {
+    scriviJson(ALKEY, v);
+    setAlState(v);
+  };
+  // presenze segnate senza rete: restano sul telefono e partono appena torna
+  const conAttesa = (v, attese) => !v || !v.presenze || !attese.length ? v : {
+    ...v,
+    presenze: [...v.presenze.filter(p => !attese.some(x => x.piano === p.piano && x.data === p.data)), ...attese]
+  };
+  async function aggiornaAl() {
+    if (!cloud || !SQ) return;
+    alTempo.current = Date.now();
+    try {
+      for (const x of leggiJson(PRKEY, [])) {
+        try {
+          await salvaAllenamenti("presenze", x);
+        } catch (e) {
+          if (!e.rifiutato) throw e;
+        }
+        scriviJson(PRKEY, leggiJson(PRKEY, []).filter(z => !(z.piano === x.piano && z.data === x.data && z.quando === x.quando)));
+      }
+      setAl(await leggiAllenamenti());
+    } catch (e) {
+      if (e.message === "manca-funzione") setAl(null);
+    }
+  }
+  const salvaAl = async (azione, dati) => {
+    try {
+      const nuovo = await salvaAllenamenti(azione, dati);
+      if (azione === "codice" && dati.chi === "mister" && dati.codice && al && al.ruolo === "mister") localStorage.setItem(KKEY, dati.codice);
+      setAl(conAttesa(nuovo, leggiJson(PRKEY, []).filter(z => !(azione === "presenze" && z.piano === dati.piano && z.data === dati.data))));
+      if (azione === "presenze") scriviJson(PRKEY, leggiJson(PRKEY, []).filter(z => !(z.piano === dati.piano && z.data === dati.data)));
+      return "ok";
+    } catch (e) {
+      if (e.message === "manca-funzione") return "Manca lo script degli allenamenti su Supabase.";
+      if (e.rifiutato) return "Non salvato: " + e.message + ".";
+      if (azione !== "presenze") return "Non salvato: non c'è rete. Riprova appena torna.";
+      const attese = [...leggiJson(PRKEY, []).filter(z => !(z.piano === dati.piano && z.data === dati.data)), {
+        ...dati,
+        quando: Date.now()
+      }];
+      scriviJson(PRKEY, attese);
+      setAl(conAttesa(al, attese));
+      return "ok";
+    }
+  };
+  // codice dei genitori, del mister o password: il server dice di chi è
+  async function entra(scritto) {
+    const c = (scritto || "").trim();
+    try {
+      let codice = c,
+        riga = await cloudLoad(c);
+      if (nonScrive(riga.ruolo) && riga.ruolo !== "genitore" && c !== c.toLowerCase()) riga = await cloudLoad(codice = c.toLowerCase());
+      if (riga.ruolo === "pubblico" || riga.ruolo === "da-verificare") return "ok"; // l'annata non usa ancora i codici
+      if (riga.ruolo === "aiutante") return "Questo è il codice dell'aiutante: apri il link che hai ricevuto.";
+      if (riga.ruolo === "ospite") return "Codice non valido. Controlla di averlo scritto giusto, o chiedi al dirigente quello nuovo.";
+      // chi ha già un accesso allo staff lo tiene: può provare il link senza perdere nulla
+      if (dbRef.current && !dbRef.current.vista && chiaveStaff()) return "ok";
+      localStorage.removeItem(KKEY);
+      if (riga.societa) scriviSocieta(codice);else localStorage.setItem(riga.ruolo === "genitore" ? GENKEY : KKEY, codice);
+      setAdmin(!!chiaveStaff());
+      if (riga.dati) applica({
+        ...emptyDB,
+        ...riga.dati
+      });
+      setTab("gare");
+      setSoloRisultati(false);
+      aggiornaAl();
+      return "ok";
+    } catch (e) {
+      return "Non riesco a controllare il codice: riprova appena c'è rete.";
+    }
+  }
   const applica = (d, salvaLocale = true) => {
     dbRef.current = d;
     if (salvaLocale) localSave(d);
@@ -8732,8 +9537,8 @@ function App() {
       const riga = await cloudLoad();
       const remoto = riga ? riga.dati : null;
       const base = dbRef.current;
-      if (riga && riga.ruolo === "pubblico") {
-        if (base.vista === "pubblica") setPending(0);
+      if (riga && nonScrive(riga.ruolo)) {
+        if (base.vista === "pubblica" || base.vista === "ospite") setPending(0);
         throw new Error("chiave di scrittura non valida");
       }
       // una copia ridotta non si invia mai: chi ha appena messo la chiave parte dai dati del server
@@ -8797,6 +9602,7 @@ function App() {
   }
   async function pull() {
     if (!cloud || !dbRef.current) return;
+    if (Date.now() - alTempo.current > 55000) aggiornaAl();
     if (pendingRef.current > 0) {
       if (scrittore()) sync();
       return;
@@ -8807,7 +9613,7 @@ function App() {
       const riga = await cloudLoad();
       if (pendingRef.current > 0 || inVolo.current || ver.current !== v0) return;
       const remoto = riga ? riga.dati : null;
-      if (!remoto || vuoto(remoto)) return;
+      if (!remoto || vuoto(remoto) && riga.ruolo !== "ospite") return;
       if (!uguali(remoto, dbRef.current)) applica({
         ...emptyDB,
         ...remoto
@@ -8833,7 +9639,7 @@ function App() {
       const riga = await cloudLoad();
       const remoto = riga ? riga.dati : null;
       const quando = riga && riga.aggiornato ? new Date(riga.aggiornato).toLocaleString("it-IT") : null;
-      if (pend > 0 && locale && scrittore() && riga.ruolo === "pubblico") {
+      if (pend > 0 && locale && scrittore() && nonScrive(riga.ruolo)) {
         applica({
           ...emptyDB,
           ...locale
@@ -8848,7 +9654,7 @@ function App() {
         });
         setStato("Su questo telefono c'erano modifiche non ancora inviate: le invio adesso.");
         sync();
-      } else if (vuoto(remoto) && !vuoto(locale) && localStorage.getItem(KKEY)) {
+      } else if (vuoto(remoto) && !vuoto(locale) && chiaveStaff()) {
         applica({
           ...emptyDB,
           ...locale
@@ -8857,7 +9663,7 @@ function App() {
         setStato("Sul server c'era una scheda vuota: sto caricando i dati di questo telefono.");
         sync();
       } else {
-        const scelto = !vuoto(remoto) ? remoto : !vuoto(locale) ? locale : remoto || locale || emptyDB;
+        const scelto = !vuoto(remoto) || riga.ruolo === "ospite" ? remoto || emptyDB : !vuoto(locale) ? locale : remoto || locale || emptyDB;
         applica({
           ...emptyDB,
           ...scelto
@@ -8877,6 +9683,22 @@ function App() {
   useEffect(() => {
     caricaIniziale();
   }, []);
+  useEffect(() => {
+    aggiornaAl();
+  }, [chiaveAdmin]);
+  // link «entra»: si usa una volta e sparisce dall'indirizzo
+  useEffect(() => {
+    if (!attesaEntra || !db) return;
+    entra(ENTRA_URL).then(r => {
+      try {
+        const u = new URL(location.href);
+        u.searchParams.delete("entra");
+        history.replaceState(null, "", u.pathname + u.search + u.hash);
+      } catch (e) {}
+      if (r !== "ok") setMsgEntra(r);
+      setAttesaEntra(false);
+    });
+  }, [attesaEntra, !!db]);
   useEffect(() => {
     if (!cloud) return;
     const t = setInterval(() => {
@@ -8946,7 +9768,7 @@ function App() {
     if (!cloud) return "questa copia non è collegata al server";
     try {
       const riga = await cloudLoad(codice);
-      if (riga.ruolo === "pubblico") return "codice non valido";
+      if (nonScrive(riga.ruolo)) return "codice non valido";
       const remoto = riga.dati;
       const base = remoto && !vuoto(remoto) ? remoto : dbRef.current || emptyDB;
       // server senza le funzioni nuove: il codice si prova con un salvataggio, come prima
@@ -8969,7 +9791,7 @@ function App() {
   }
   // chi toglie la chiave o esce da aiutante torna a vedere solo la parte pubblica
   useEffect(() => {
-    if (!cloud || !db || db.vista === "pubblica" || scrittore() || pendingRef.current > 0) return;
+    if (!cloud || !db || db.vista === "pubblica" || db.vista === "ospite" || scrittore() || pendingRef.current > 0) return;
     applica(vistaPubblica(db));
   }, [db, chiaveAdmin, codiceGara]);
   useEffect(() => {
@@ -9000,7 +9822,7 @@ function App() {
   }, [autoCodice, !!db]);
   async function sincronizza() {
     if (!cloud) return "Il file non ha la configurazione del server.";
-    if (!localStorage.getItem(KKEY)) return "Manca la chiave di scrittura.";
+    if (!chiaveStaff()) return "Manca la chiave di scrittura.";
     setPending(Math.max(1, pendingRef.current));
     let r = await sync();
     if (r === "in corso") {
@@ -9029,6 +9851,16 @@ function App() {
       color: C.dim
     }
   }, "Carico i dati…");
+  if (db.vista === "ospite" && !soloRisultati && !attesaEntra) return h(IngressoCodice, {
+    entra,
+    messaggio: msgEntra,
+    soloRisultati: () => {
+      setScreen(null);
+      setTab("storico");
+      setSoloRisultati(true);
+    }
+  });
+  const ospite = db.vista === "ospite";
   const find = id => db.matches.find(m => m.id === id);
   const upsert = m => {
     const cur = dbRef.current;
@@ -9310,6 +10142,9 @@ function App() {
     id: "gare",
     label: "Oggi"
   }, {
+    id: "calendario",
+    label: "Calendario"
+  }, {
     id: "storico",
     label: "Storico"
   }, admin && {
@@ -9318,10 +10153,31 @@ function App() {
   }, {
     id: "squadra",
     label: "Squadra"
-  }].filter(Boolean);
+  }].filter(t => t && (!ospite || t.id === "storico"));
+  const apriPresenze = a => setScreen({
+    name: "presenze",
+    a
+  });
+  // in «Oggi» il prossimo allenamento della settimana; allo staff anche quello di oggi già iniziato
+  const prossimo = allenamentiTra(al, oggiISO(), isoPiu(oggiISO(), 7))[0];
   let body = null;
   const mostraCampo = !!(db.impostazioni && db.impostazioni.mostraCampo);
-  if (screen && screen.name === "relazioneTorneo" && findT(screen.id) && admin) {
+  if (screen && screen.name === "presenze" && admin && al) body = h(Presenze, {
+    key: screen.a.id,
+    a: screen.a,
+    al,
+    roster: db.roster,
+    salva: salvaAl,
+    onBack: () => setScreen(null)
+  });else if (screen && screen.name === "riepilogo" && admin && al) body = h(RiepilogoPresenze, {
+    al,
+    roster: db.roster,
+    onBack: () => setScreen(null)
+  });else if (screen && screen.name === "piano" && admin && al && al.piano) body = h(PianoAllenamenti, {
+    al,
+    salva: salvaAl,
+    onBack: () => setScreen(null)
+  });else if (screen && screen.name === "relazioneTorneo" && findT(screen.id) && admin) {
     const t = findT(screen.id);
     const partite = partiteDi(t, db.matches);
     body = /*#__PURE__*/React.createElement(Relazione, {
@@ -9343,7 +10199,7 @@ function App() {
         ...findT(t.id),
         relazione: x.relazione
       }),
-      dirigente: (() => {
+      dirigente: al && al.ruolo === "mister" ? "" : (() => {
         const xs = [...(db.matches || []), ...tornei].filter(x => x.id !== t.id && x.relazione && x.relazione.dirigente && String(x.relazione.dirigente).trim()).sort((p, q) => String(q.date || "").localeCompare(String(p.date || "")));
         return xs.length ? xs[0].relazione.dirigente : "";
       })(),
@@ -9415,7 +10271,7 @@ function App() {
     match: find(screen.id),
     roster: db.roster,
     update: upsert,
-    dirigente: (() => {
+    dirigente: al && al.ruolo === "mister" ? "" : (() => {
       const xs = (db.matches || []).filter(x => x.id !== screen.id && x.relazione && x.relazione.dirigente && String(x.relazione.dirigente).trim()).sort((p, q) => String(q.date || "").localeCompare(String(p.date || "")));
       return xs.length ? xs[0].relazione.dirigente : "";
     })(),
@@ -9492,7 +10348,38 @@ function App() {
         setTab("storico");
       }
     }
-  });else if (tab === "gare") body = /*#__PURE__*/React.createElement(Gare, {
+  });else if (tab === "calendario" && !ospite) body = h(Calendario, {
+    al,
+    roster: db.roster,
+    matches: db.matches,
+    tornei,
+    staff: admin,
+    admin,
+    salva: salvaAl,
+    apriPresenze,
+    vaiPiano: () => setScreen({
+      name: "piano"
+    }),
+    vaiRiepilogo: () => setScreen({
+      name: "riepilogo"
+    }),
+    apriTorneo: id => setScreen({
+      name: "torneo",
+      id
+    }),
+    apriGara: id => setScreen({
+      name: find(id).status === "live" ? "live" : "conv",
+      id
+    })
+  });else if (tab === "gare" && !ospite) body = /*#__PURE__*/React.createElement(Gare, {
+    allenamento: prossimo && h(SchedaAllenamento, {
+      a: prossimo,
+      al,
+      primo: true,
+      staff: admin,
+      apriPresenze,
+      modifica: () => setTab("calendario")
+    }),
     roster: db.roster,
     matches: db.matches,
     tornei: tornei,
@@ -9515,7 +10402,7 @@ function App() {
       name: find(id).status === "live" ? "live" : "conv",
       id
     })
-  });else if (tab === "storico") body = /*#__PURE__*/React.createElement(History, {
+  });else if (tab === "storico" || ospite) body = /*#__PURE__*/React.createElement(History, {
     matches: db.matches,
     tornei: tornei,
     roster: db.roster,
@@ -9553,7 +10440,8 @@ function App() {
     sincronizza: sincronizza,
     gara: prossimaGara(db.matches),
     impostazioni: db.impostazioni || null,
-    setImpostazioni: setImpostazioni
+    setImpostazioni: setImpostazioni,
+    ruolo: al && al.ruolo
   });
   return /*#__PURE__*/React.createElement("div", {
     style: {
@@ -9574,7 +10462,17 @@ function App() {
       fontWeight: 700,
       padding: "10px 16px"
     }
-  }, "⏳ ", pending === 1 ? "1 modifica in attesa" : pending + " modifiche in attesa", ": ", errSync ? "partono da sole appena torna la rete." : "invio in corso…"), body), /*#__PURE__*/React.createElement("nav", {
+  }, "⏳ ", pending === 1 ? "1 modifica in attesa" : pending + " modifiche in attesa", ": ", errSync ? "partono da sole appena torna la rete." : "invio in corso…"), ospite && h("div", {
+    className: "noprint",
+    style: {
+      padding: "10px 16px 0"
+    }
+  }, h(Btn, {
+    onClick: () => setSoloRisultati(false),
+    style: {
+      width: "100%"
+    }
+  }, "Hai il codice? Entra")), body), /*#__PURE__*/React.createElement("nav", {
     className: "noprint",
     "aria-label": "Sezioni",
     style: {
@@ -9602,11 +10500,12 @@ function App() {
         minWidth: 0,
         minHeight: 54,
         padding: "6px 0",
+        overflow: "hidden",
         background: on ? C.tint : "none",
         border: "none",
         borderRadius: 14,
         color: on ? C.gr : C.dim,
-        fontSize: 12,
+        fontSize: tabs.length > 4 ? 11 : 12,
         fontWeight: 700,
         cursor: "pointer",
         display: "flex",
