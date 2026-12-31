@@ -14,6 +14,7 @@ e **aiutante**.
 | Allenamenti e calendario | sì | sì | sì | sì | no | no |
 | Chi è in campo ora | sì | sì | sì | se «mostra campo» è acceso | no | no |
 | Minuti, cambi, marcatori, Statistiche | sì | sì | durante la gara | no | no | no |
+| Calendario di tutte le annate insieme | sì | no | no | no | no | no |
 | Presenze, relazioni, compleanni | sì | sì | no | no | no | no |
 | Modificare gare, rosa, piano, codici | sì | sì | segna la gara | no | no | no |
 | Rinnovare la password del dirigente | sì | no | no | no | no | no |
@@ -42,6 +43,9 @@ Da sapere:
   nella pagina delle annate, non viaggia mai in un link e non va data a nessuno. Senza
   «Ricorda su questo telefono» scade chiudendo l'app; alla riapertura spariscono anche le copie
   dei dati, tranne quelle di un'annata con modifiche non ancora inviate.
+- «Calendario di tutte le annate» (`CalendarioSocieta`) si apre dopo l'accesso società o dal
+  Calendario di un'annata. Rilegge i dati ogni volta, quindi serve la rete, e non lascia copie
+  sul telefono. Le gare di un torneo sono raccolte nella voce del torneo.
 - Un codice dei genitori girato fuori dal gruppo si cambia da «Codice nuovo»: chi ha quello
   vecchio resta fuori subito.
 - Su iPhone l'app aggiunta alla schermata Home può chiedere il codice una volta: si riscrive.

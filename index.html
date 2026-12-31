@@ -6603,7 +6603,7 @@ function SchedaAllenamento({ a, staff, al, tot, apriPresenze, modifica, primo })
 }
 
 /* ----- Calendario: allenamenti e gare insieme ----- */
-function Calendario({ al, roster, matches, tornei, staff, admin, apriGara, apriTorneo, apriPresenze, vaiPiano, vaiRiepilogo, salva }) {
+function Calendario({ al, roster, matches, tornei, staff, admin, apriGara, apriTorneo, apriPresenze, vaiPiano, vaiRiepilogo, vaiAnnate, salva }) {
   const [filtro, setFiltro] = useState("tutto");
   const [settimane, setSettimane] = useState(4);
   const [passate, setPassate] = useState(false);
@@ -6646,7 +6646,7 @@ function Calendario({ al, roster, matches, tornei, staff, admin, apriGara, apriT
     sub: "Allenamenti e gare · " + CAT
   }), h("div", {
     className: "px4 py5"
-  }, haPiano && h(Seg, {
+  }, vaiAnnate && h("div", { style: { marginBottom: 10 } }, h(Largo, { onClick: vaiAnnate }, "Vedi tutte le annate")), haPiano && h(Seg, {
     options: [{ v: "tutto", l: "Tutto" }, { v: "all", l: "Allenamenti" }, { v: "gare", l: "Gare" }],
     value: filtro,
     onChange: setFiltro
@@ -6827,7 +6827,7 @@ function PianoAllenamenti({ al, salva, onBack }) {
     }, "Prepara il messaggio"), h("div", { className: "grid g2 gap2 mt2" }, h(Btn, { onClick: () => setTogli({ cosa: "nuovo", chi }) }, "Codice nuovo"), h(Btn, { tone: "ghost", onClick: () => setTogli({ cosa: "togli", chi }) }, "Togli"))) : h(Largo, {
       tone: "solid",
       disabled: occupato,
-      onClick: () => chi === "genitori" ? setTogli({ cosa: "primo", chi }) : fai("codice", { chi, codice: generaCodice(8) }, "Codice creato: ora prepara il messaggio.")
+      onClick: () => chi === "genitori" ? setTogli({ cosa: "primo", chi }) : fai("codice", { chi, codice: generaCodice(12) }, "Codice creato: ora prepara il messaggio.")
     }, "Crea il codice"));
   };
   const domande = {
@@ -8511,6 +8511,7 @@ function Team({
 function ScegliSquadra() {
   const [elenco, setElenco] = useState(null);
   const [manuale, setManuale] = useState("");
+  const [calendario, setCalendario] = useState(false);
   useEffect(() => {
     elencoSquadre().then(setElenco).catch(() => setElenco([]));
   }, []);
@@ -8521,6 +8522,7 @@ function ScegliSquadra() {
     } catch (e) {}
     location.href = location.pathname + "?squadra=" + encodeURIComponent(id.trim());
   };
+  if (calendario) return h(CalendarioSocieta, { onBack: () => setCalendario(false) });
   return /*#__PURE__*/React.createElement("div", {
     style: {
       minHeight: "100vh",
@@ -8606,12 +8608,130 @@ function ScegliSquadra() {
       width: "100%"
     }
   }, "Entra")), h(EntraSocieta, {
-    elenco
+    elenco,
+    apriCalendario: () => setCalendario(true)
   })));
 }
 
+/* ----- Tutte le annate: un mese alla volta, solo con l'accesso società -----
+   Legge ogni annata con la password della società e non salva niente sul telefono. */
+async function leggiImpegni(id) {
+  const chiamata = async nome => {
+    const r = await rpc(nome, { p_id: id, p_chiave: chiaveSocieta() });
+    if (!r.ok) throw await erroreRpc(r);
+    return await r.json();
+  };
+  const [riga, al] = await Promise.all([chiamata("partite_leggi"), chiamata("partite_allenamenti")]);
+  if (!riga.societa) throw new Error("password");
+  return { id, dati: riga.dati || {}, al };
+}
+function impegniTra(x, da, a) {
+  const tolti = x.dati.deleted || {}, vale = z => z && z.date >= da && z.date <= a && !tolti[z.id];
+  return [...allenamentiTra(x.al, da, a).map(z => ({
+    k: x.id + z.id, annata: x.id, d: z.data, o: z.inizio, tipo: "all", annullato: z.annullato,
+    titolo: "Allenamento",
+    ora: orario(z),
+    righe: [z.annullato ? "" : [z.luogo, z.indirizzo].filter(Boolean).join(", "), z.nota],
+    avviso: z.annullato ? "Annullato" : z.spostato ? "Spostato" : z.altroCampo ? "Cambio campo" : ""
+  })), ...(x.dati.matches || []).filter(m => vale(m) && !m.torneoId).map(m => ({
+    k: x.id + m.id, annata: x.id, d: m.date, o: m.meetTime || m.kickoffTime || "", tipo: "gare",
+    titolo: m.opponent || "Avversario",
+    ora: m.status === "done" ? risultatoTesto(m) : [m.meetTime && "ritrovo " + m.meetTime, m.kickoffTime && "inizio " + m.kickoffTime].filter(Boolean).join(" · ") || "orario da definire",
+    righe: [typeLabel(m) + (m.home ? " · in casa" : " · in trasferta"), m.address]
+  })), ...(x.dati.tornei || []).filter(vale).map(t => ({
+    k: x.id + t.id, annata: x.id, d: t.date, o: t.meetTime || "", tipo: "gare",
+    titolo: "🏅 " + (t.nome || "Torneo"),
+    ora: t.meetTime ? "ritrovo " + t.meetTime : "orario da definire",
+    righe: ["Torneo", t.address]
+  }))];
+}
+function CalendarioSocieta({ onBack }) {
+  const oggi = oggiISO();
+  const [annate, setAnnate] = useState(null);
+  const [errore, setErrore] = useState("");
+  const [mancano, setMancano] = useState([]);
+  const [mese, setMese] = useState(oggi.slice(0, 7));
+  const [giorno, setGiorno] = useState(oggi);
+  const [tipo, setTipo] = useState("tutto");
+  const [solo, setSolo] = useState("");
+  const carica = async () => {
+    setErrore("");
+    setAnnate(null);
+    try {
+      const ids = await elencoSquadre();
+      const esiti = await Promise.allSettled(ids.map(leggiImpegni));
+      const bene = esiti.filter(e => e.status === "fulfilled").map(e => e.value);
+      if (ids.length && !bene.length) throw esiti[0].reason;
+      setMancano(ids.filter((_, i) => esiti[i].status === "rejected"));
+      setAnnate(bene);
+    } catch (e) {
+      setErrore(e && e.message === "password" ? "La password della società non vale più: esci e scrivi quella nuova." : e && e.message === "manca-funzione" ? "Manca lo script «supabase-allenamenti.sql» su Supabase." : "Non riesco a leggere le annate: riprova appena c'è rete.");
+    }
+  };
+  useEffect(() => {
+    carica();
+  }, []);
+  const primo = mese + "-01", da = lunediDi(primo);
+  const [y, m] = mese.split("-").map(Number);
+  const fineMese = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const a = isoPiu(lunediDi(fineMese), 6), fine = isoPiu(giorno, 6);
+  const filtra = v => (tipo === "tutto" || v.tipo === tipo) && (!solo || v.annata === solo);
+  const tra = (x, z) => (annate || []).flatMap(s => impegniTra(s, x, z)).filter(filtra).sort((p, q) => (p.d + p.o + p.annata).localeCompare(q.d + q.o + q.annata));
+  const delMese = {};
+  for (const v of tra(da, a)) if (!v.annullato) (delMese[v.d] = delMese[v.d] || []).push(v);
+  const giorni = [];
+  for (let g = da; g <= a; g = isoPiu(g, 1)) giorni.push(g);
+  const lista = tra(giorno, fine), date = [...new Set([giorno, ...lista.map(v => v.d)])];
+  const cambia = n => {
+    const nuovo = new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+    setMese(nuovo);
+    setGiorno(nuovo === oggi.slice(0, 7) ? oggi : nuovo + "-01");
+  };
+  const apri = id => {
+    try {
+      localStorage.setItem("torinoMP:squadra", id);
+    } catch (e) {}
+    location.href = location.pathname + "?squadra=" + encodeURIComponent(id);
+  };
+  const punto = pieno => ({ width: 8, height: 8, borderRadius: 9, boxSizing: "border-box", border: "2px solid currentColor", background: pieno ? "currentColor" : "transparent", display: "inline-block" });
+  const freccia = (testo, nome, n) => h("button", { onClick: () => cambia(n), "aria-label": nome, style: { width: 48, height: 48, borderRadius: 14, border: "1px solid " + C.line, background: "#fff", color: C.gr, fontSize: 24, cursor: "pointer" } }, testo);
+  return h("div", { style: { minHeight: "100vh", background: C.bg } }, h(Header, {
+    title: "Tutte le annate",
+    sub: "Allenamenti, gare e tornei",
+    onBack
+  }), h("div", { className: "px4 py5", style: { paddingBottom: 110 } }, errore ? h("div", { style: scheda }, h("div", { role: "alert", style: { marginBottom: 12, lineHeight: 1.45 } }, errore), h(Largo, { onClick: carica }, "Riprova")) : !annate ? h("div", { style: { color: C.dim, fontSize: 15 } }, "Leggo tutte le annate…") : h(React.Fragment, null, mancano.length > 0 && h(Nota, null, "Non sono riuscito a leggere: " + mancano.join(", ") + ". Qui sotto mancano i loro impegni."), h(Seg, {
+    options: [{ v: "tutto", l: "Tutto" }, { v: "all", l: "Allenamenti" }, { v: "gare", l: "Gare" }],
+    value: tipo,
+    onChange: setTipo
+  }), annate.length > 1 && h("select", {
+    "aria-label": "Annata",
+    value: solo,
+    onChange: e => setSolo(e.target.value),
+    style: { ...inp, marginTop: 10 }
+  }, h("option", { value: "" }, "Tutte le annate"), annate.map(x => h("option", { key: x.id, value: x.id }, "Solo " + x.id))), h("div", { style: { ...scheda, marginTop: 12, padding: 10 } }, h("div", { className: "flex ic", style: { justifyContent: "space-between", marginBottom: 8 } }, freccia("‹", "Mese precedente", -1), h("div", { "aria-live": "polite", style: { fontSize: 18, fontWeight: 800 } }, cap(MESI[m - 1]) + " " + y), freccia("›", "Mese successivo", 1)), h("div", { style: { display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 3 } }, ["L", "M", "M", "G", "V", "S", "D"].map((x, i) => h("div", { key: "t" + i, "aria-hidden": true, style: { textAlign: "center", fontSize: 13, fontWeight: 700, color: C.dim, padding: "4px 0" } }, x)), giorni.map(g => {
+    const v = delMese[g] || [], n = v.filter(z => z.tipo === "gare").length, scelto = g === giorno;
+    return h("button", {
+      key: g,
+      "data-giorno": g,
+      "aria-pressed": scelto,
+      "aria-label": senzaAnno(g) + ": " + (v.length ? v.length + (v.length === 1 ? " impegno" : " impegni") : "nessun impegno"),
+      onClick: () => {
+        setGiorno(g);
+        setMese(g.slice(0, 7));
+      },
+      style: { height: 50, padding: 0, borderRadius: 12, cursor: "pointer", fontSize: 16, fontWeight: g === oggi || v.length ? 800 : 500, background: scelto ? C.gr : v.length ? C.tint : "transparent", color: scelto ? "#fff" : g.slice(0, 7) === mese ? C.txt : C.dim, border: "2px solid " + (g === oggi ? C.gr : "transparent") }
+    }, h("div", null, Number(g.slice(8))), h("div", { className: "flex", style: { justifyContent: "center", gap: 3, height: 8, marginTop: 2, color: scelto ? "#fff" : C.gr } }, n > 0 && h("span", { style: punto(true) }), v.length > n && h("span", { style: punto(false) })));
+  })), h("div", { className: "flex", style: { gap: 18, fontSize: 13, color: C.dim, margin: "10px 4px 2px" } }, h("span", null, h("span", { style: { ...punto(true), color: C.gr, marginRight: 6 } }), "Gara o torneo"), h("span", null, h("span", { style: { ...punto(false), color: C.gr, marginRight: 6 } }), "Allenamento"))), date.map(g => h("section", { key: g }, h(TitoloSez, null, (g === oggi ? "Oggi, " + senzaAnno(g) : cap(senzaAnno(g)))), !lista.some(v => v.d === g) && h("div", { style: { color: C.dim, fontSize: 15 } }, "Nessun impegno."), lista.filter(v => v.d === g).map(v => h("button", {
+    key: v.k,
+    "data-impegno": v.annata,
+    "aria-label": "Apri l'annata " + v.annata + ": " + v.titolo,
+    onClick: () => apri(v.annata),
+    style: { ...scheda, display: "block", width: "100%", textAlign: "left", color: C.txt, cursor: "pointer", borderLeft: v.tipo === "gare" ? "5px solid " + C.gr : scheda.border }
+  }, h("div", { className: "flex gap2", style: { flexWrap: "wrap" } }, h(Etichetta, null, v.annata), v.avviso && h(Etichetta, { giallo: !v.annullato }, v.avviso)), h("div", { style: { fontSize: 17, fontWeight: 700, textDecoration: v.annullato ? "line-through" : "none", color: v.annullato ? C.dim : C.txt, overflowWrap: "anywhere" } }, v.titolo), h("div", { style: { color: C.dim, fontSize: 14, marginTop: 3, lineHeight: 1.45, overflowWrap: "anywhere" } }, [v.ora, ...v.righe].filter(Boolean).map((x, i) => h("div", { key: i }, x))))))), h("div", { style: { color: C.dim, fontSize: 13, marginTop: 14 } }, "Mostro il giorno scelto e i sei successivi. Tocca un impegno per aprire la sua annata."))));
+}
+
 /* la società entra una volta e apre ogni annata */
-function EntraSocieta({ elenco }) {
+function EntraSocieta({ elenco, apriCalendario }) {
   const [dentro, setDentro] = useState(!!chiaveSocieta());
   const [aperto, setAperto] = useState(false);
   const [pwd, setPwd] = useState("");
@@ -8619,6 +8739,10 @@ function EntraSocieta({ elenco }) {
   const [msg, setMsg] = useState("");
   if (!cloud) return null;
   if (dentro) return h("div", { style: { ...scheda, marginTop: 22 } }, h("b", null, "Sei entrato come società"), h("div", { style: { color: C.dim, fontSize: 14, margin: "4px 0 12px" } }, "Scegli un'annata: la vedi e la modifichi come il suo dirigente."), h(Largo, {
+    tone: "solid",
+    style: { marginBottom: 10 },
+    onClick: apriCalendario
+  }, "Calendario di tutte le annate"), h(Largo, {
     onClick: () => {
       scriviSocieta("");
       pulisciCopie(true);
@@ -10173,6 +10297,8 @@ function App() {
     al,
     roster: db.roster,
     onBack: () => setScreen(null)
+  });else if (screen && screen.name === "annate" && admin && chiaveSocieta()) body = h(CalendarioSocieta, {
+    onBack: () => setScreen(null)
   });else if (screen && screen.name === "piano" && admin && al && al.piano) body = h(PianoAllenamenti, {
     al,
     salva: salvaAl,
@@ -10360,6 +10486,9 @@ function App() {
     vaiPiano: () => setScreen({
       name: "piano"
     }),
+    vaiAnnate: cloud && admin && chiaveSocieta() ? () => setScreen({
+      name: "annate"
+    }) : null,
     vaiRiepilogo: () => setScreen({
       name: "riepilogo"
     }),
