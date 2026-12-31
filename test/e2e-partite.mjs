@@ -1,32 +1,11 @@
 // Collaudo dell'app partite e del quadro società su telefono simulato, con una squadra inventata.
-import fs from 'fs';
 import { avvia, BASE } from './browser.mjs';
-import { dbPartite, chiama, comeAnon, archivio, PASSO1, PASSO2 } from './db-partite.mjs';
-const SHOTS = new URL('./shots/', import.meta.url).pathname; fs.mkdirSync(SHOTS, { recursive: true });
+import { dbPartite, archivio, PASSO1, PASSO2 } from './db-partite.mjs';
+import { apriTelefono } from './telefono-partite.mjs';
 const ok = (c, m) => { if (!c) { console.error('FALLITO:', m); process.exitCode = 1; } else console.log('ok -', m); };
 const attendi = async (f, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await f()) return true; await new Promise(r => setTimeout(r, 150)); } return false; };
 const { browser, contesto, errori } = await avvia(null);
-async function telefono(db, memoria = {}) {
-  const { ctx, page } = await contesto();
-  const corpi = [];
-  await ctx.route('https://wsedwqqqagmfuciuxiix.supabase.co/**', async r => {
-    const u = new URL(r.request().url()); const fn = (u.pathname.match(/\/rpc\/(\w+)/) || [])[1];
-    const json = (status, x) => { const body = JSON.stringify(x ?? null); corpi.push(body); return r.fulfill({ status, contentType: 'application/json', body }); };
-    try {
-      if (fn) return json(200, await chiama(db, fn, JSON.parse(r.request().postData() || '{}')));
-      if (u.pathname.endsWith('/stato')) {
-        const id = (u.searchParams.get('id') || '').replace('eq.', '');
-        return json(200, await comeAnon(db, 'select id, dati, aggiornato from public.stato' + (id ? ' where id = $1' : ' order by id desc'), id ? [id] : []));
-      }
-      return json(404, {});
-    } catch (e) { return json(/does not exist/.test(e.message) ? 404 : /permission/.test(e.message) ? 401 : 400, { message: e.message }); }
-  });
-  for (const h of ['api.open-meteo.com', 'geocoding-api.open-meteo.com']) await ctx.route(`https://${h}/**`, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
-  await ctx.addInitScript(m => { if (!localStorage.getItem('prova')) { localStorage.setItem('prova', '1'); for (const k in m) localStorage.setItem(k, m[k]); } }, memoria);
-  const testo = () => page.evaluate(() => document.body.innerText);
-  const locale = () => page.evaluate(() => localStorage.getItem('torinoMP:db:2015') || '');
-  return { ctx, page, corpi, testo, locale, foto: n => page.screenshot({ path: SHOTS + 'partite-' + n + '.png', fullPage: true }) };
-}
+const telefono = (db, memoria) => apriTelefono(contesto, db, memoria);
 const APP = BASE + '?squadra=2015', DIR = { 'torinoMP:chiave:2015': 'pwd-dirigente' };
 const riservato = x => /SEGRETO|"bd"|"relazione"|playerId/.test(x);
 
@@ -39,6 +18,8 @@ for (const chiuso of [false, true]) {
     await g.page.goto(APP); await g.page.getByText('In campo ora', { exact: false }).first().waitFor();
     let t = await g.testo(); if (!chiuso) await g.foto('genitore-diretta');
     ok(/Prova Uno/.test(t) && !/non assegnato/.test(t) && !/Statistiche/.test(t), 'genitore: diretta con chi è in campo, senza marcatori e senza Statistiche' + q);
+    await g.page.getByRole('button', { name: 'Oggi', exact: true }).click(); t = await g.testo();
+    ok(/In corso/.test(t) && /Torino Club MP 1–\d Inventati/.test(t) && /Torneo Finto/.test(t) && !/Nuova convocazione|Da fare/.test(t), 'genitore: Oggi con la gara in corso e gli altri impegni, senza comandi del dirigente' + q);
     await g.page.getByRole('button', { name: 'Storico', exact: true }).click(); t = await g.testo(); if (!chiuso) await g.foto('genitore-storico');
     ok(/Finti FC/.test(t) && !/Gol:/.test(t) && !/Prova Due/.test(t), 'genitore: storico con risultato, senza marcatori' + q);
     ok(!g.corpi.some(riservato), 'genitore: al telefono non arriva nulla di riservato' + q);
@@ -51,6 +32,7 @@ for (const chiuso of [false, true]) {
     ok(/Noi Prova Uno/.test((await d.testo()).replace(/\s+/g, ' ')), 'dirigente: vede il marcatore' + q);
     await d.page.getByRole('button', { name: 'Statistiche', exact: true }).click(); if (!chiuso) await d.foto('dirigente-statistiche');
     ok(/Prova Due/.test(await d.testo()), 'dirigente: Statistiche complete' + q);
+    await d.page.getByRole('button', { name: 'Oggi', exact: true }).click(); await d.page.getByText('Apri la diretta').click(); await d.page.getByText('Gol segnati').waitFor(); ok(true, 'dirigente: da Oggi si apre la diretta' + q);
     await d.page.getByRole('button', { name: 'Storico', exact: true }).click();
     ok(/Gol: Prova Due/.test(await d.testo()) && /Relazione fine gara ✓/.test(await d.testo()), 'dirigente: marcatori e relazione nello storico' + q);
     await d.ctx.close();
@@ -92,7 +74,7 @@ for (const chiuso of [false, true]) {
   }
   { // società ed elenco annate
     const s = await telefono(db); await s.page.goto(BASE + 'societa.html'); await s.page.getByText('Bilanci per annata').waitFor(); const t = await s.testo(); if (!chiuso) await s.foto('societa');
-    ok(/Finti FC|Inventati/.test(t) && /2 conv\./.test(t) && !/Impiego|Prova/.test(t) && !s.corpi.some(b => /Prova/.test(b)), 'società: risultati e convocati, nessun nome' + q);
+    ok(/Finti FC|Inventati/.test(t) && /2\sconv\./.test(t) && !/Impiego|Prova/.test(t) && !s.corpi.some(b => /Prova/.test(b)), 'società: risultati e convocati, nessun nome' + q);
     await s.page.goto(BASE); await s.page.getByText('2016').first().waitFor(); ok(true, 'elenco annate' + q); await s.ctx.close();
   }
 }
