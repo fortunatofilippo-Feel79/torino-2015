@@ -19,6 +19,10 @@ begin;
 -- Controllo iniziale: se il database non è come previsto si ferma qui, senza cambiare nulla.
 do $$
 begin
+  -- rilanciare questo dopo gli allenamenti riaprirebbe i dati a chi non ha il codice
+  if to_regclass('public.partite_accessi') is not null then
+    raise exception 'Mi fermo: qui c''è già la versione con allenamenti e codici. Usa sql/supabase-allenamenti.sql. Non è cambiato nulla.';
+  end if;
   if to_regprocedure('public.salva_stato(text,text,jsonb)') is null then
     raise exception 'Mi fermo: salva_stato(text, text, jsonb) non esiste in questa forma. Non è cambiato nulla.';
   end if;
