@@ -6663,7 +6663,7 @@ function ModificaData({ a, salva, chiudi }) {
     value: v.nota,
     placeholder: "per esempio: campo non disponibile",
     onChange: e => set("nota")(e.target.value)
-  })), sposta ? h(React.Fragment, null, h(Campo, { label: "Giorno", type: "date", valore: v.nuova_data, cambia: set("nuova_data") }), h("div", { className: "grid g2 gap2" }, h(Campo, { label: "Inizio", type: "time", valore: v.inizio, cambia: set("inizio") }), h(Campo, { label: "Fine", type: "time", valore: v.fine, cambia: set("fine") })), h(Campo, { label: "Campo o palestra", valore: v.luogo, cambia: set("luogo"), maxLength: 80 }), h(Campo, { label: "Indirizzo", valore: v.indirizzo, cambia: set("indirizzo"), maxLength: 160 }), h(Largo, {
+  })), sposta ? h(React.Fragment, null, h(Campo, { label: "Giorno", type: "date", valore: v.nuova_data, cambia: set("nuova_data") }), h("div", { className: "grid g2 gap2" }, h(Campo, { label: "Inizio", type: "time", valore: v.inizio, cambia: set("inizio") }), h(Campo, { label: "Fine", type: "time", valore: v.fine, cambia: set("fine") })), h(Campo, { label: "Campo o palestra", valore: v.luogo, cambia: x => setV({ ...v, luogo: x, indirizzo: x !== a.base.luogo && v.indirizzo === a.base.indirizzo ? "" : v.indirizzo }), maxLength: 80 }), h(Campo, { label: "Indirizzo", valore: v.indirizzo, cambia: set("indirizzo"), maxLength: 160 }), h(Largo, {
     tone: "solid",
     disabled: occupato || !v.nuova_data || !v.inizio,
     onClick: () => manda("data", { ...v, annullato: false })
