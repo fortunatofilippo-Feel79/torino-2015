@@ -30,7 +30,7 @@ async function giro(nome, dati, memoria, passi) {
     await t.page.screenshot({ path: OUT + nome + '-' + n + '.png', fullPage: true }); });
   await t.ctx.close();
 }
-const tab = (p, i) => p.locator('[data-tab]').count().then(c => c ? p.locator('[data-tab]').nth(i).click() : p.locator('.noprint').last().locator('button').nth(i).click());
+const tab = async (p, i) => { const l = p.locator('[data-tab]:not([data-tab="calendario"])'); await (await l.count() ? l.nth(i) : p.locator('.noprint').last().locator('button').nth(i)).click(); };
 await Promise.all([
   giro('dirigente', base, DIR, async (p, f) => {
     await p.goto(APP); await p.getByText('Aurora Blu').first().waitFor(); await f('1-gare');

@@ -2,19 +2,56 @@
 
 Da dicembre 2026 ogni telefono riceve dal server solo i dati che gli servono.
 
-| | Dirigente (password) | Aiutante (codice gara) | Genitori | Quadro società |
-|---|---|---|---|---|
-| Gare, risultati, tornei | sì | sì | sì | sì |
-| Nomi dei convocati e rosa | sì | sì | sì | no, solo il numero |
-| Chi è in campo ora | sì | sì | solo se «mostra campo» è acceso | no |
-| Minuti, cambi, marcatori, Statistiche | sì | sì, durante la gara | no | no |
-| Relazioni di fine gara, compleanni | sì | no | no | no |
+La struttura è: **società** → **annate** → per ogni annata **mister e dirigente**, **famiglie**
+e **aiutante**.
+
+| | Società | Mister e dirigente | Aiutante | Genitori con codice | Senza codice | Quadro società |
+|---|---|---|---|---|---|---|
+| Annate | tutte | la propria | la propria | la propria | la propria | tutte |
+| Gare, tornei, risultati | sì | sì | sì | sì | solo i risultati finali | sì |
+| Orari, luoghi, ritrovo | sì | sì | sì | sì | no | no |
+| Convocati e rosa | sì | sì | sì | sì | no | solo il numero |
+| Allenamenti e calendario | sì | sì | sì | sì | no | no |
+| Chi è in campo ora | sì | sì | sì | se «mostra campo» è acceso | no | no |
+| Minuti, cambi, marcatori, Statistiche | sì | sì | durante la gara | no | no | no |
+| Presenze, relazioni, compleanni | sì | sì | no | no | no | no |
+| Modificare gare, rosa, piano, codici | sì | sì | segna la gara | no | no | no |
+| Rinnovare la password del dirigente | sì | no | no | no | no | no |
+
+Finché un'annata non ha il **codice dei genitori**, chi apre il link vede quello che vedeva
+prima (convocati e luoghi compresi) e gli allenamenti restano nascosti.
 
 Le immagini che il dirigente crea ed esporta (card del risultato, bacheca del torneo)
 contengono ancora i marcatori: decide lui se mandarle. La nota di fine torneo è un testo
 libero e la leggono anche i genitori.
 
-## Messa in funzione, in quest'ordine
+## Allenamenti e accessi (gennaio 2027), in quest'ordine
+
+1. Supabase › SQL Editor: incolla `sql/supabase-allenamenti.sql` e premi Run. Va fatto dopo i
+   due passi di dicembre e **prima** di approvare la pull request.
+2. In una query nuova: `select public.partite_societa_password();`. Mostra **una volta sola** la
+   password della società: salvala nel gestore di password. Rilanciandola ne nasce un'altra e
+   la vecchia smette di valere, quindi si usa anche se è persa o finita in mani sbagliate.
+3. Approva la pull request, non durante una gara.
+4. Nell'app: Calendario › «Piano e codici». Prima il piano, poi il codice del mister, poi
+   quello dei genitori, ognuno con il suo messaggio già pronto. Ogni annata ha i suoi codici.
+
+Da sapere:
+
+- **La password della società apre i dati di tutti i ragazzi.** Si scrive in «Accesso società»
+  nella pagina delle annate, non viaggia mai in un link e non va data a nessuno. Senza
+  «Ricorda su questo telefono» scade chiudendo l'app; alla riapertura spariscono anche le copie
+  dei dati, tranne quelle di un'annata con modifiche non ancora inviate.
+- Un codice dei genitori girato fuori dal gruppo si cambia da «Codice nuovo»: chi ha quello
+  vecchio resta fuori subito.
+- Su iPhone l'app aggiunta alla schermata Home può chiedere il codice una volta: si riscrive.
+- Le presenze non hanno il motivo dell'assenza e non sono nel backup delle gare: «Scarica per
+  Excel» ne fa una copia. A fine stagione si cancellano da Supabase con
+  `delete from public.partite_presenze where data < '2027-07-01';` (data da adattare).
+- Non partono notifiche per gli allenamenti: gli avvisi restano nel gruppo.
+- Creare un'annata nuova richiede ancora la password amministratore di prima.
+
+## Lettura per ruoli (dicembre 2026), in quest'ordine
 
 1. Supabase › SQL Editor: incolla `sql/supabase-partite.sql` e premi Run. Deve rispondere
    «Passo 1 completato». L'app attuale continua a funzionare come prima.
@@ -31,12 +68,17 @@ Per tornare indietro dal passo 3: `grant select on public.stato to anon, authent
 
 - Le pagine chiamano `partite_leggi`, `partite_salva`, `partite_annate`, `partite_societa`.
   `partite_salva` passa sempre da `salva_stato`, che controlla la chiave.
-- Le copie ridotte hanno il campo `vista` (`pubblica` o `aiutante`). Con `vista` presente
+- Le copie ridotte hanno il campo `vista` (`pubblica`, `aiutante` o `ospite`). Con `vista` presente
   l'app non attiva le modifiche del dirigente e il server rifiuta di sostituire l'archivio.
 - Un campo nuovo di una gara o di un torneo **resta nascosto ai genitori** finché non lo si
   aggiunge sia in `partite_gara_pubblica` / `partite_torneo_pubblico` sia in `CAMPI_GARA` /
   `CAMPI_TORNEO` di `index.html`.
 - Se il server non ha le funzioni nuove, l'app usa la lettura di prima e riduce i dati sul
   telefono: serve solo durante il passaggio.
-- Collaudo: `cd test && npm install && node test-partite.mjs && node e2e-partite.mjs`.
+- Allenamenti, presenze e accessi stanno in tabelle a parte (`partite_piano`, `partite_pause`,
+  `partite_date`, `partite_presenze`, `partite_accessi`, `partite_amministra`) e passano da
+  `partite_allenamenti` e `partite_allenamenti_salva`, che controllano il ruolo a ogni chiamata.
+- Dopo `supabase-allenamenti.sql` non rilanciare `supabase-partite.sql`: si ferma da solo.
+- Collaudo: `cd test && npm install && node test-partite.mjs && node test-allenamenti.mjs &&
+  node e2e-partite.mjs && node e2e-allenamenti.mjs`.
   `salva_stato` nel collaudo è una ricostruzione: quella vera è solo su Supabase.
