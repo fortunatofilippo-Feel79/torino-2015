@@ -75,6 +75,12 @@ create table if not exists public.partite_presenze (
   autore text not null, aggiornato timestamptz not null default now(),
   primary key (annata, piano, data)
 );
+-- Password sbagliate nella schermata iniziale: solo impronte accorciate, si svuota da sola.
+create table if not exists public.partite_tentativi (
+  origine text not null, prova text not null, quando timestamptz not null default now(),
+  primary key (origine, prova)
+);
+alter table public.partite_tentativi enable row level security;
 alter table public.partite_accessi  enable row level security;
 alter table public.partite_amministra enable row level security;
 alter table public.partite_piano    enable row level security;
@@ -82,7 +88,7 @@ alter table public.partite_pause    enable row level security;
 alter table public.partite_date     enable row level security;
 alter table public.partite_presenze enable row level security;
 revoke all on public.partite_accessi, public.partite_amministra, public.partite_piano, public.partite_pause,
-  public.partite_date, public.partite_presenze from public, anon, authenticated;
+  public.partite_date, public.partite_presenze, public.partite_tentativi from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- Ruoli
@@ -121,6 +127,37 @@ returns text language sql stable set search_path = '' as $$
     -- da quando esiste il codice dei genitori, chi non lo ha vede solo i risultati
     when exists (select 1 from public.partite_accessi a where a.annata = p_id and a.genitori is not null) then 'ospite'
     else 'pubblico' end
+$$;
+
+-- La schermata iniziale: una password sola, e da quella si capiscono annata e ruolo.
+-- Dopo 20 password diverse sbagliate in 15 minuti dalla stessa rete (500 in tutto) si aspetta.
+-- Chi è già entrato non passa da qui: il blocco non lo tocca.
+create or replace function public.partite_entra(p_password text)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v text := btrim(coalesce(p_password, '')); v_prova text; esito jsonb; testate jsonb; da text;
+begin
+  if v = '' or length(v) > 200 then return '{"accessi":[]}'::jsonb; end if;
+  begin testate := nullif(current_setting('request.headers', true), '')::jsonb;
+  exception when others then testate := null; end;
+  da := left(public.partite_impronta(coalesce(testate->>'cf-connecting-ip', split_part(testate->>'x-forwarded-for', ',', 1), '')), 16);
+  delete from public.partite_tentativi where quando < now() - interval '15 minutes';
+  if (select count(*) from public.partite_tentativi where origine = da) >= 20
+     or (select count(*) from public.partite_tentativi) >= 500 then
+    return '{"accessi":[],"bloccato":true}'::jsonb;
+  end if;
+  -- la tastiera del telefono può mettere la maiuscola iniziale
+  foreach v_prova in array array[v, lower(v)] loop
+    if public.partite_e_societa(v_prova) then return jsonb_build_object('societa', true, 'password', v_prova, 'accessi', '[]'::jsonb); end if;
+    select jsonb_agg(jsonb_build_object('annata', s.id, 'ruolo', r.ruolo) order by s.id) into esito
+      from public.stato s cross join lateral (select public.partite_ruolo(s.id, v_prova) as ruolo) r
+      where r.ruolo in ('dirigente', 'mister', 'aiutante', 'genitore');
+    if esito is not null then return jsonb_build_object('password', v_prova, 'accessi', esito); end if;
+  end loop;
+  insert into public.partite_tentativi (origine, prova) values (da, left(public.partite_impronta(da || v), 16))
+    on conflict (origine, prova) do nothing;
+  return '{"accessi":[]}'::jsonb;
+end
 $$;
 
 create or replace function public.partite_vista(d jsonb, p_ruolo text)
@@ -358,11 +395,11 @@ $$;
 -- Permessi: dalle pagine si chiamano solo queste funzioni.
 revoke all on function public.partite_ruolo(text, text), public.partite_vista(jsonb, text),
   public.partite_impronta(text), public.partite_e_societa(text), public.partite_societa_password(),
-  public.partite_leggi(text, text), public.partite_ora(text, boolean),
+  public.partite_entra(text), public.partite_leggi(text, text), public.partite_ora(text, boolean),
   public.partite_salva(text, text, jsonb), public.partite_societa(),
   public.partite_allenamenti(text, text), public.partite_allenamenti_salva(text, text, text, jsonb)
   from public, anon, authenticated;
-grant execute on function public.partite_leggi(text, text), public.partite_salva(text, text, jsonb), public.partite_societa(),
+grant execute on function public.partite_entra(text), public.partite_leggi(text, text), public.partite_salva(text, text, jsonb), public.partite_societa(),
   public.partite_allenamenti(text, text), public.partite_allenamenti_salva(text, text, text, jsonb)
   to anon, authenticated;
 

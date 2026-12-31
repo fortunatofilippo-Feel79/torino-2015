@@ -97,3 +97,19 @@ ok((await leggi(SOC)).societa, 'rilanciare lo script non cambia la password dell
 await fai(DIR, 'codice', { chi: 'mister', codice: null }); ok((await leggi(MIS)).ruolo === 'ospite', 'codice del mister tolto: non entra più');
 for (const t of ['accessi', 'amministra', 'piano', 'pause', 'date', 'presenze']) await rifiuta(() => comeAnon(db, 'select * from public.partite_' + t), 'tabella chiusa: ' + t);
 await rifiuta(() => comeAnon(db, `select public.partite_ruolo('2015','x')`), 'funzioni interne chiuse');
+
+{ // schermata iniziale: una password, annata e ruolo
+  const x = await dbPartite({ passo3: true }), entra = p => chiama(x, 'partite_entra', { p_password: p }), soc = (await x.query('select public.partite_societa_password() as p')).rows[0].p;
+  await x.query(`insert into public.partite_accessi values ('2015', 'famiglie1', 'mister123456'), ('2016', 'famiglie2', null)`);
+  const chi = async p => { const r = await entra(p); return r.societa ? 'societa' : r.accessi.map(a => a.annata + ':' + a.ruolo).join(); };
+  ok(await chi('pwd-dirigente') === '2015:dirigente' && await chi('mister123456') === '2015:mister' && await chi('cod-aiutante') === '2015:aiutante' && await chi('famiglie1') === '2015:genitore' && await chi(' Famiglie2 ') === '2016:genitore' && await chi(soc) === 'societa', 'ingresso: ogni password apre la sua annata e il suo ruolo');
+  for (let i = 0; i < 25; i++) await entra('stessa-sbagliata');
+  ok(await chi('famiglie1') === '2015:genitore', 'ingresso: la stessa password sbagliata ripetuta non blocca');
+  for (let i = 0; i < 19; i++) await entra('prova' + i);
+  ok((await entra('famiglie1')).bloccato && (await entra(soc)).bloccato, 'ingresso: dopo 20 password diverse sbagliate si aspetta, anche con quella giusta');
+  ok((await chiama(x, 'partite_leggi', { p_id: '2015', p_chiave: 'famiglie1' })).ruolo === 'genitore', 'ingresso bloccato: chi è già entrato continua');
+  ok(!/prova1|stessa/.test(JSON.stringify((await x.query('select * from public.partite_tentativi')).rows)), 'le password sbagliate non si conservano in chiaro');
+  await x.exec(`update public.partite_tentativi set quando = now() - interval '16 minutes'`); ok(await chi('famiglie1') === '2015:genitore', 'ingresso: dopo un quarto d\'ora si riprova');
+  await rifiuta(() => comeAnon(x, 'select * from public.partite_tentativi'), 'tentativi: non si leggono dalle pagine');
+  await x.exec(PASSO3); ok(await chi('famiglie1') === '2015:genitore', 'script rilanciato: le password restano');
+}

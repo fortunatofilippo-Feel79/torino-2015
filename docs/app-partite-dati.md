@@ -5,7 +5,7 @@ Da dicembre 2026 ogni telefono riceve dal server solo i dati che gli servono.
 La struttura è: **società** → **annate** → per ogni annata **mister e dirigente**, **famiglie**
 e **aiutante**.
 
-| | Società | Mister e dirigente | Aiutante | Genitori con codice | Senza codice | Quadro società |
+| | Società | Mister e dirigente | Aiutante | Famiglie | Senza password | Quadro società |
 |---|---|---|---|---|---|---|
 | Annate | tutte | la propria | la propria | la propria | la propria | tutte |
 | Gare, tornei, risultati | sì | sì | sì | sì | solo i risultati finali | sì |
@@ -19,7 +19,7 @@ e **aiutante**.
 | Modificare gare, rosa, piano, codici | sì | sì | segna la gara | no | no | no |
 | Rinnovare la password del dirigente | sì | no | no | no | no | no |
 
-Finché un'annata non ha il **codice dei genitori**, chi apre il link vede quello che vedeva
+Finché un'annata non ha il **password delle famiglie**, chi apre il link vede quello che vedeva
 prima (convocati e luoghi compresi) e gli allenamenti restano nascosti.
 
 Le immagini che il dirigente crea ed esporta (card del risultato, bacheca del torneo)
@@ -34,21 +34,32 @@ libero e la leggono anche i genitori.
    password della società: salvala nel gestore di password. Rilanciandola ne nasce un'altra e
    la vecchia smette di valere, quindi si usa anche se è persa o finita in mani sbagliate.
 3. Approva la pull request, non durante una gara.
-4. Nell'app: Calendario › «Piano e codici». Prima il piano, poi il codice del mister, poi
-   quello dei genitori, ognuno con il suo messaggio già pronto. Ogni annata ha i suoi codici.
+4. Apri il link dell'app, scrivi la password della società e apri l'annata. In Calendario ›
+   «Piano e password»: prima il piano, poi la password del mister, poi quella delle famiglie,
+   ognuna con il suo messaggio già pronto. Se la password del dirigente è corta o l'hanno
+   avuta in molti, rinnovala da lì.
+
+**Un solo link per tutti**, quello dell'app. La schermata iniziale chiede la password e da quella
+capisce annata e ruolo (`partite_entra`). La password non sta mai nel link. Il telefono la
+ricorda; chi segue due annate le aggiunge da Squadra › Impostazioni › «Cambia o aggiungi».
+I vecchi link `?squadra=…` e quelli dell'aiutante con il codice continuano a funzionare.
 
 Da sapere:
 
-- **La password della società apre i dati di tutti i ragazzi.** Si scrive in «Accesso società»
-  nella pagina delle annate, non viaggia mai in un link e non va data a nessuno. Senza
+- **La password della società apre i dati di tutti i ragazzi**: non va data a nessuno. Senza
   «Ricorda su questo telefono» scade chiudendo l'app; alla riapertura spariscono anche le copie
   dei dati, tranne quelle di un'annata con modifiche non ancora inviate.
+- **Tentativi a caso.** Dopo 20 password diverse sbagliate in 15 minuti dalla stessa rete (500 in
+  tutto) la schermata iniziale si ferma per un quarto d'ora; chi è già entrato continua. Il
+  blocco vale solo lì: le altre funzioni, che ricevono già annata e password, si difendono con la
+  lunghezza delle password. Quelle create dall'app hanno 8 caratteri casuali (famiglie e
+  aiutante), 12 (mister e dirigente), 24 (società).
+- Una password identifica il ruolo, non la persona. Se quella delle famiglie esce dal gruppo si
+  cambia da «Password nuova»: chi ha la vecchia resta fuori subito.
 - «Calendario di tutte le annate» (`CalendarioSocieta`) si apre dopo l'accesso società o dal
   Calendario di un'annata. Rilegge i dati ogni volta, quindi serve la rete, e non lascia copie
   sul telefono. Le gare di un torneo sono raccolte nella voce del torneo.
-- Un codice dei genitori girato fuori dal gruppo si cambia da «Codice nuovo»: chi ha quello
-  vecchio resta fuori subito.
-- Su iPhone l'app aggiunta alla schermata Home può chiedere il codice una volta: si riscrive.
+- Su iPhone l'app aggiunta alla schermata Home può richiedere la password una volta.
 - Le presenze non hanno il motivo dell'assenza e non sono nel backup delle gare: «Scarica per
   Excel» ne fa una copia. A fine stagione si cancellano da Supabase con
   `delete from public.partite_presenze where data < '2027-07-01';` (data da adattare).

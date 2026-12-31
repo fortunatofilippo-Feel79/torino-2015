@@ -509,14 +509,9 @@ const LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAADYBAMAAABcoLE2
 const LKEY = "torinoMP:db:" + (SQ ? SQ.id : "none");
 const KKEY = "torinoMP:chiave:" + (SQ ? SQ.id : "none");
 const GENKEY = "torinoMP:genitori:" + (SQ ? SQ.id : "none");
-// link mandato a genitori e mister: ?squadra=2015&entra=codice
-const ENTRA_URL = (() => {
-  try {
-    return (new URLSearchParams(location.search).get("entra") || "").trim();
-  } catch (e) {
-    return "";
-  }
-})();
+// un solo link per tutti: la password scritta nella schermata iniziale dice annata e ruolo
+const LINK_APP = location.origin + location.pathname;
+const SOLO_RISULTATI = /[?&]risultati=1/.test(location.search);
 // recupero di quanto salvato prima che l'app gestisse piu squadre
 try {
   if (SQ && SQ.id === "2015") {
@@ -1197,13 +1192,6 @@ async function cambiaCodiceGara(chiave, nuovo) {
     throw new Error(r.status === 400 ? "chiave di scrittura non valida" : "operazione non riuscita");
   }
 }
-const linkAiutanteCon = codice => {
-  try {
-    return location.origin + location.pathname + "?squadra=" + encodeURIComponent(SQ ? SQ.id : "") + "&aiutante=1" + (codice ? "&codice=" + encodeURIComponent(codice) : "");
-  } catch (e) {
-    return "";
-  }
-};
 const ordineGare = (a, b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.kickoffTime || "99:99").localeCompare(String(b.kickoffTime || "99:99")) || (a.creato || 0) - (b.creato || 0);
 function prossimaGara(matches) {
   const oggi = oggiISO();
@@ -1221,11 +1209,8 @@ function testoAiutante(codice, gara) {
   }
   L.push("");
   L.push("Apri questo link dal telefono:");
-  L.push(linkAiutanteCon(codice));
-  if (!codice) {
-    L.push("");
-    L.push("Il codice per entrare te lo mando a parte.");
-  }
+  L.push(LINK_APP);
+  L.push(codice ? "Password: " + codice : "La password per entrare te la mando a parte.");
   L.push("");
   L.push(gara && gara.torneoId ? "1. Tocca «Inizia» sulla partita del torneo (le nuove le aggiungi tu)" : "1. Tocca «Inizia la partita»");
   L.push("2. Tocca i nomi di chi è in campo, poi «Avvia» al fischio");
@@ -6653,7 +6638,7 @@ function Calendario({ al, roster, matches, tornei, staff, admin, apriGara, apriT
   }), staff && haPiano && h("div", {
     className: "flex gap2",
     style: { marginTop: 10 }
-  }, admin && h(Btn, { onClick: vaiPiano, style: { flex: 1, padding: "12px 6px" } }, "Piano e codici"), h(Btn, {
+  }, admin && h(Btn, { onClick: vaiPiano, style: { flex: 1, padding: "12px 6px" } }, "Piano e password"), h(Btn, {
     onClick: vaiRiepilogo,
     style: { flex: 1, padding: "12px 6px" }
   }, "Presenze")), admin && !haPiano && h("div", { style: { marginTop: 12 } }, h(Nota, null, "Gli allenamenti non sono ancora attivi: manca lo script «supabase-allenamenti.sql» su Supabase, oppure non c'è rete.")), admin && haPiano && !al.piano.length && h("div", {
@@ -6810,36 +6795,36 @@ function PianoAllenamenti({ al, salva, onBack }) {
     style: legame,
     onClick: () => setForm({ ...p, uno: singolo(p), dal: p.dal || "", al: p.al || "" })
   }, "Modifica")), h("div", { style: { color: C.dim, fontSize: 14, lineHeight: 1.45 } }, orario(p), p.luogo ? " · " + p.luogo : "", !singolo(p) && (p.dal || p.al) ? h(React.Fragment, null, h("br"), p.dal ? "dal " + fmtDate(p.dal) + " " : "", p.al ? "fino al " + fmtDate(p.al) : "") : null));
-  const linkCon = c => location.origin + location.pathname + "?squadra=" + encodeURIComponent(SQ.id) + "&entra=" + c;
+  const ingresso = c => "\n\nLink: " + LINK_APP + "\nPassword: " + c + "\n\nSi scrive una volta sola, poi il telefono la ricorda.";
   const testi = {
-    genitori: c => "Ciao a tutti! Da oggi nell'app della squadra trovate anche gli allenamenti, con orari e campo. Per proteggere i ragazzi, calendario, luoghi e convocati si vedono solo con il codice della squadra.\n\nAprite questo link una volta:\n" + linkCon(c) + "\n\nSe l'app è già sulla schermata Home, apritela e scrivete il codice: " + c + "\n\nPer favore non girate il link fuori dal gruppo.",
-    mister: c => "Ciao mister! Questo è il tuo accesso personale all'app della squadra:\n" + linkCon(c) + "\n\nDal Calendario segni le presenze e puoi spostare o annullare un allenamento. Trovi anche convocazioni, rosa, diretta, statistiche e relazioni.\n\nSe l'app è già sulla schermata Home, aprila e scrivi il codice: " + c + "\n\nÈ solo per te: non girarlo."
+    genitori: c => "Ciao a tutti! Da oggi nell'app della squadra trovate anche gli allenamenti, con orari e campo. Per proteggere i ragazzi, calendario, luoghi e convocati si vedono solo con la password delle famiglie." + ingresso(c) + " Per favore non giratela fuori dal gruppo.",
+    mister: c => "Ciao mister! Questo è il tuo accesso all'annata " + CAT + "." + ingresso(c) + "\n\nDal Calendario segni le presenze e puoi spostare o annullare un allenamento. Trovi anche convocazioni, rosa, diretta, statistiche e relazioni.\n\nLa password è solo tua: non girarla.",
+    dirigente: c => "Ciao! Questo è il tuo accesso da dirigente all'annata " + CAT + "." + ingresso(c) + "\n\nLa password è solo tua: non girarla."
   };
-  testi.dirigente = c => "Ciao! Questo è il tuo accesso da dirigente all'annata " + CAT + ":\n" + linkCon(c) + "\n\nLa password è: " + c + "\n\nÈ solo per te: non girarla.";
   const accesso = (chi, titolo, spiega) => {
     const c = acc[chi];
     return h("div", { style: scheda }, h("b", { style: { fontSize: 17 } }, titolo), h("div", { style: { color: C.dim, fontSize: 14, lineHeight: 1.45, margin: "4px 0 12px" } }, spiega), c && h("div", { className: "num", style: { fontSize: 22, fontWeight: 800, letterSpacing: 2, marginBottom: 12 } }, c), c ? h(React.Fragment, null, h(Largo, {
       tone: "solid",
       onClick: async () => {
         const e = await condividiTesto(testi[chi](c), "Accesso all'app");
-        setMsg(e === "copiato" ? "Messaggio copiato: incollalo su WhatsApp." : e === "condiviso" ? "Messaggio pronto." : e === "annullato" ? "" : "Non riesco a condividere: copia il codice a mano.");
+        setMsg(e === "copiato" ? "Messaggio copiato: incollalo su WhatsApp." : e === "condiviso" ? "Messaggio pronto." : e === "annullato" ? "" : "Non riesco a condividere: copia la password a mano.");
       }
-    }, "Prepara il messaggio"), h("div", { className: "grid g2 gap2 mt2" }, h(Btn, { onClick: () => setTogli({ cosa: "nuovo", chi }) }, "Codice nuovo"), h(Btn, { tone: "ghost", onClick: () => setTogli({ cosa: "togli", chi }) }, "Togli"))) : h(Largo, {
+    }, "Prepara il messaggio"), h("div", { className: "grid g2 gap2 mt2" }, h(Btn, { onClick: () => setTogli({ cosa: "nuovo", chi }) }, "Password nuova"), h(Btn, { tone: "ghost", onClick: () => setTogli({ cosa: "togli", chi }) }, "Togli"))) : h(Largo, {
       tone: "solid",
       disabled: occupato,
-      onClick: () => chi === "genitori" ? setTogli({ cosa: "primo", chi }) : fai("codice", { chi, codice: generaCodice(12) }, "Codice creato: ora prepara il messaggio.")
-    }, "Crea il codice"));
+      onClick: () => chi === "genitori" ? setTogli({ cosa: "primo", chi }) : fai("codice", { chi, codice: generaCodice(12) }, "Password creata: ora prepara il messaggio.")
+    }, "Crea la password"));
   };
   const domande = {
-    primo: ["Creare il codice dei genitori?", "Da subito chi apre l'app senza codice vede solo i risultati delle gare finite. Manda il messaggio nel gruppo appena lo hai creato.", "Sì, crea il codice"],
-    nuovo: ["Creare un codice nuovo?", "Il codice vecchio e i link già mandati smettono di funzionare: poi va mandato quello nuovo.", "Sì, codice nuovo"]
+    primo: ["Creare la password delle famiglie?", "Da subito chi apre l'app senza password vede solo i risultati delle gare finite. Manda il messaggio nel gruppo appena l'hai creata.", "Sì, crea la password"],
+    nuovo: ["Creare una password nuova?", "Quella vecchia smette di funzionare subito, anche sui telefoni già entrati: poi va mandata quella nuova.", "Sì, password nuova"]
   };
-  const d = togli && (togli.chi === "dirigente" ? ["Creare una password nuova?", "Quella attuale del dirigente smette di funzionare subito: poi va mandata quella nuova.", "Sì, password nuova"] : togli.cosa === "togli" ? togli.chi === "genitori" ? ["Togliere il codice dei genitori?", "Convocati e luoghi delle gare tornano visibili a chiunque apra il link. Gli allenamenti spariscono dal calendario dei genitori.", "Sì, togli il codice"] : ["Togliere l'accesso al mister?", "Il suo codice smette di funzionare. Quello che ha già segnato resta.", "Sì, togli l'accesso"] : domande[togli.cosa]);
+  const d = togli && (togli.chi === "dirigente" ? ["Creare una password nuova?", "Quella attuale del dirigente smette di funzionare subito: poi va mandata quella nuova.", "Sì, password nuova"] : togli.cosa === "togli" ? togli.chi === "genitori" ? ["Togliere la password delle famiglie?", "Convocati e luoghi delle gare tornano visibili a chiunque apra il link. Gli allenamenti spariscono dal calendario dei genitori.", "Sì, togli la password"] : ["Togliere l'accesso al mister?", "La sua password smette di funzionare. Quello che ha già segnato resta.", "Sì, togli l'accesso"] : domande[togli.cosa]);
   const set = k => x => setForm({ ...form, [k]: x });
-  return h(React.Fragment, null, h(Header, { title: "Piano e codici", sub: "Allenamenti · " + CAT, onBack }), h("div", { className: "px4 py5" }, msg && h("div", { role: "status", style: { color: C.gr, fontWeight: 700, fontSize: 14, marginBottom: 12 } }, msg), h("h2", { style: { fontSize: 16, fontWeight: 800, margin: "0 0 10px" } }, "Ogni settimana"), attivi.filter(p => !singolo(p)).map(riga), h(Largo, { onClick: () => nuovo(false) }, "Aggiungi un giorno"), h(TitoloSez, null, "Allenamenti in più"), attivi.filter(singolo).map(riga), h(Largo, { onClick: () => nuovo(true) }, "Aggiungi una data"), h(TitoloSez, null, "Pause"), al.pause.filter(p => p.al >= oggi).map(p => h("div", { key: p.id, style: scheda, className: "flex ic jb" }, h("div", null, h("b", null, p.testo || "Pausa"), h("div", { style: { color: C.dim, fontSize: 14 } }, "dal ", fmtDate(p.dal), " al ", fmtDate(p.al))), h("button", {
+  return h(React.Fragment, null, h(Header, { title: "Piano e password", sub: "Allenamenti · " + CAT, onBack }), h("div", { className: "px4 py5" }, msg && h("div", { role: "status", style: { color: C.gr, fontWeight: 700, fontSize: 14, marginBottom: 12 } }, msg), h("h2", { style: { fontSize: 16, fontWeight: 800, margin: "0 0 10px" } }, "Ogni settimana"), attivi.filter(p => !singolo(p)).map(riga), h(Largo, { onClick: () => nuovo(false) }, "Aggiungi un giorno"), h(TitoloSez, null, "Allenamenti in più"), attivi.filter(singolo).map(riga), h(Largo, { onClick: () => nuovo(true) }, "Aggiungi una data"), h(TitoloSez, null, "Pause"), al.pause.filter(p => p.al >= oggi).map(p => h("div", { key: p.id, style: scheda, className: "flex ic jb" }, h("div", null, h("b", null, p.testo || "Pausa"), h("div", { style: { color: C.dim, fontSize: 14 } }, "dal ", fmtDate(p.dal), " al ", fmtDate(p.al))), h("button", {
     style: legame,
     onClick: () => fai("togli_pausa", { id: p.id }, "Pausa tolta.")
-  }, "Togli"))), h(Largo, { onClick: () => setPausa({ id: uid(), dal: "", al: "", testo: "" }) }, "Aggiungi una pausa"), h(TitoloSez, null, "Chi può entrare"), accesso("genitori", "Genitori", "Con il codice vedono calendario, luoghi, convocati e risultati. Mai presenze, minuti e relazioni."), accesso("mister", "Mister", "Accesso personale, con gli stessi poteri del dirigente in questa annata: gare, rosa, presenze, relazioni e codici."), al.societa && h("div", { style: scheda }, h("b", { style: { fontSize: 17 } }, "Dirigente"), h("div", { style: { color: C.dim, fontSize: 14, lineHeight: 1.45, margin: "4px 0 12px" } }, "La password in uso non si può leggere. Se è andata persa, o se il dirigente cambia, creane una nuova."), nuovaPwd ? h(React.Fragment, null, h("div", { className: "num", style: { fontSize: 20, fontWeight: 800, letterSpacing: 1, marginBottom: 12, overflowWrap: "anywhere" } }, nuovaPwd), h(Largo, {
+  }, "Togli"))), h(Largo, { onClick: () => setPausa({ id: uid(), dal: "", al: "", testo: "" }) }, "Aggiungi una pausa"), h(TitoloSez, null, "Chi può entrare"), accesso("genitori", "Famiglie", "Con la password vedono calendario, luoghi, convocati e risultati. Mai presenze, minuti e relazioni."), accesso("mister", "Mister", "Accesso personale, con gli stessi poteri del dirigente in questa annata: gare, rosa, presenze, relazioni e password."), al.societa && h("div", { style: scheda }, h("b", { style: { fontSize: 17 } }, "Dirigente"), h("div", { style: { color: C.dim, fontSize: 14, lineHeight: 1.45, margin: "4px 0 12px" } }, "La password in uso non si può leggere. Se è andata persa, o se il dirigente cambia, creane una nuova."), nuovaPwd ? h(React.Fragment, null, h("div", { className: "num", style: { fontSize: 20, fontWeight: 800, letterSpacing: 1, marginBottom: 12, overflowWrap: "anywhere" } }, nuovaPwd), h(Largo, {
     tone: "solid",
     onClick: async () => {
       const e = await condividiTesto(testi.dirigente(nuovaPwd), "Accesso all'app");
@@ -6879,36 +6864,106 @@ function PianoAllenamenti({ al, salva, onBack }) {
     onSi: () => {
       const t = togli, codice = t.cosa === "togli" ? null : generaCodice(t.chi === "genitori" ? 8 : 12);
       setTogli(null);
-      fai("codice", { chi: t.chi, codice }, t.cosa === "togli" ? "Codice tolto." : "Fatto: ora prepara il messaggio.").then(bene => bene && t.chi === "dirigente" && setNuovaPwd(codice));
+      fai("codice", { chi: t.chi, codice }, t.cosa === "togli" ? "Password tolta." : "Fatto: ora prepara il messaggio.").then(bene => bene && t.chi === "dirigente" && setNuovaPwd(codice));
     },
     onNo: () => setTogli(null)
   }));
 }
 
 /* ----- chi apre l'app senza codice ----- */
-function IngressoCodice({ entra, soloRisultati, messaggio }) {
-  const [codice, setCodice] = useState("");
-  const [msg, setMsg] = useState(messaggio || "");
-  const [occupato, setOccupato] = useState(false);
-  const prova = async () => {
-    setOccupato(true);
-    setMsg("");
-    const r = await entra(codice);
-    if (r !== "ok") {
-      setOccupato(false);
-      setMsg(r);
-    }
+/* La password sceglie annata e ruolo. Qui si salva l'accesso e si torna un indirizzo da aprire,
+   oppure un messaggio. */
+async function entraCon(scritta) {
+  let x;
+  try {
+    const r = await rpc("partite_entra", { p_password: scritta.trim() });
+    if (!r.ok) throw await erroreRpc(r);
+    x = await r.json();
+  } catch (e) {
+    return { msg: e.message === "manca-funzione" ? "Le password non sono ancora attive: usa «Non ho la password»." : "Non riesco a controllare: riprova appena c'è rete." };
+  }
+  if (x.bloccato) return { msg: "Troppi tentativi sbagliati da questa rete. Riprova tra un quarto d'ora." };
+  if (x.societa) {
+    scriviSocieta(x.password);
+    try {
+      localStorage.removeItem("torinoMP:squadra");
+    } catch (e) {}
+    return { vai: LINK_APP };
+  }
+  if (!x.accessi.length) return { msg: "Password non valida. Controlla di averla scritta giusta, o chiedi quella nuova a chi te l'ha mandata." };
+  const vale = async (id, chiave) => {
+    const r = await rpc("partite_leggi", { p_id: id, p_chiave: chiave });
+    return r.ok && !nonScrive((await r.json()).ruolo);
   };
-  return h(React.Fragment, null, h(Header, { title: CLUB, sub: CAT }), h("div", { className: "px4 py5" }, h("div", { style: { ...scheda, padding: 20, marginTop: 8 } }, h("h2", { style: { fontSize: 21, fontWeight: 800, margin: "0 0 6px" } }, "Benvenuto"), h("div", { style: { color: C.dim, fontSize: 15, lineHeight: 1.45, marginBottom: 16 } }, "Orari, luoghi e convocazioni sono riservati alle famiglie della squadra."), h("form", {
-    onSubmit: e => {
-      e.preventDefault();
-      if (codice.trim() && !occupato) prova();
+  try {
+    for (const { annata, ruolo } of x.accessi) {
+      const k = { genitore: "torinoMP:genitori:", aiutante: "torinoMP:gara:" }[ruolo] || "torinoMP:chiave:";
+      // un accesso più ampio ancora buono resta; quello scaduto se ne va
+      for (const altro of ["torinoMP:chiave:", "torinoMP:gara:"]) {
+        const v = altro !== k && localStorage.getItem(altro + annata);
+        if (v && !(await vale(annata, v))) localStorage.removeItem(altro + annata);
+      }
+      localStorage.setItem(k + annata, x.password);
     }
-  }, h(Campo, { label: "Codice della squadra", valore: codice, cambia: setCodice, autoCapitalize: "none", autoCorrect: "off", autoComplete: "off", spellCheck: false }), h(Largo, {
-    tone: "solid",
-    disabled: occupato || !codice.trim(),
-    style: { padding: "15px 0" }
-  }, occupato ? "Controllo…" : "Entra")), msg && h("div", { role: "alert", style: { color: C.gr, fontSize: 14, fontWeight: 700, marginTop: 12 } }, msg), h("div", { style: { color: C.dim, fontSize: 14, marginTop: 14 } }, "Il codice te lo manda il dirigente. Questo telefono lo ricorda.")), h(Largo, { onClick: soloRisultati }, "Vedi solo i risultati")));
+    if (x.accessi.length > 1) {
+      localStorage.removeItem("torinoMP:squadra");
+      return { vai: LINK_APP };
+    }
+  } catch (e) {
+    return { msg: "Non riesco a controllare: riprova appena c'è rete." };
+  }
+  const { annata, ruolo } = x.accessi[0];
+  return { vai: indirizzoAnnata(annata, ruolo === "aiutante" && !localStorage.getItem("torinoMP:chiave:" + annata)) };
+}
+const indirizzoAnnata = (id, aiutante) => {
+  try {
+    localStorage.setItem("torinoMP:squadra", id);
+  } catch (e) {}
+  return LINK_APP + "?squadra=" + encodeURIComponent(id) + (aiutante ? "&aiutante=1" : "");
+};
+// annate già aperte con una password su questo telefono
+const annateNote = () => {
+  const ids = {};
+  try {
+    for (const k of Object.keys(localStorage)) {
+      const m = /^torinoMP:(chiave|gara|genitori):(.+)$/.exec(k);
+      if (m && localStorage.getItem(k) && m[2] !== "none") ids[m[2]] = ids[m[2]] === false || m[1] !== "gara" ? false : true;
+    }
+  } catch (e) {}
+  return Object.keys(ids).sort().map(id => ({ id, aiutante: ids[id] }));
+};
+const griglia = (ids, vai) => h("div", { className: "grid g2 gap2" }, ids.map(id => h("button", {
+  key: id,
+  onClick: () => vai(id),
+  style: { padding: "18px 12px", borderRadius: 18, fontSize: 18, fontWeight: 800, cursor: "pointer", background: "#fff", color: C.txt, border: "1px solid " + C.line }
+}, id)));
+const Testata = () => h("div", { style: { background: SFUMATO, color: "#fff", padding: "calc(30px + env(safe-area-inset-top)) 16px 30px", textAlign: "center", borderRadius: "0 0 24px 24px" } }, h("img", { src: LOGO, alt: "", style: { width: 72, height: 78 } }), h("div", { style: { fontSize: 21, fontWeight: 800, marginTop: 10 } }, CLUB));
+
+function Ingresso({ senzaPassword }) {
+  const [pwd, setPwd] = useState("");
+  const [vedi, setVedi] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [occupato, setOccupato] = useState(false);
+  const note = annateNote().filter(x => !SQ || x.id !== SQ.id);
+  return h("div", { style: { minHeight: "100vh", background: C.bg } }, h(Testata), h("div", { className: "px4 py5" }, h("div", { style: { ...scheda, padding: 20 } }, h("h1", { style: { fontSize: 21, fontWeight: 800, margin: "0 0 6px" } }, "Benvenuto"), h("div", { style: { color: C.dim, fontSize: 15, lineHeight: 1.45, marginBottom: 16 } }, "Scrivi la password che hai ricevuto: l'app apre da sola la tua squadra."), h("form", {
+    onSubmit: async e => {
+      e.preventDefault();
+      if (!pwd.trim() || occupato) return;
+      setOccupato(true);
+      setMsg("");
+      const r = await entraCon(pwd);
+      if (r.vai) return location.replace(r.vai);
+      setOccupato(false);
+      setMsg(r.msg);
+    }
+  }, h(Campo, { label: "Password", type: vedi ? "text" : "password", valore: pwd, cambia: setPwd, autoCapitalize: "none", autoCorrect: "off", autoComplete: "current-password", spellCheck: false }), h("label", { className: "flex ic gap2", style: { minHeight: 44, fontSize: 15, marginBottom: 10 } }, h("input", {
+    type: "checkbox",
+    checked: vedi,
+    onChange: e => setVedi(e.target.checked),
+    style: { width: 22, height: 22, accentColor: C.gr }
+  }), "Mostra la password"), h(Largo, { tone: "solid", disabled: occupato || !pwd.trim(), style: { padding: "15px 0" } }, occupato ? "Controllo…" : "Entra")), msg && h("div", { role: "alert", style: { color: C.gr, fontSize: 14, fontWeight: 700, marginTop: 12, lineHeight: 1.45 } }, msg)), note.length > 0 && h(React.Fragment, null, h(TitoloSez, null, "Già aperte su questo telefono"), griglia(note.map(x => x.id), id => {
+    location.href = indirizzoAnnata(id, note.find(x => x.id === id).aiutante);
+  })), h("div", { className: "mt4" }, h(Largo, { onClick: senzaPassword }, SQ ? "Vedi solo i risultati" : "Non ho la password"))));
 }
 
 /* ---------------- storico ---------------- */
@@ -7945,7 +8000,7 @@ function Team({
 }) {
   const [vista, setVista] = useState("rosa");
   const [esciComunque, setEsciComunque] = useState(false);
-  const accesso = !cloud ? "" : admin && chiaveSocieta() ? "Sei entrato come società" : admin && ruolo === "mister" ? "Sei entrato come mister" : !admin && leggiGenitore() ? "Sei entrato con il codice della squadra" : "";
+  const accesso = !cloud ? "" : admin && chiaveSocieta() ? "Sei entrato come società" : admin && ruolo === "mister" ? "Sei entrato come mister" : !admin && leggiGenitore() ? "Sei entrato con la password delle famiglie" : "";
   const [name, setName] = useState("");
   const [imp, setImp] = useState(false);
   const [testo, setTesto] = useState("");
@@ -7969,13 +8024,7 @@ function Team({
   })();
   const [cat2, setCat2] = useState(CAT);
   const [club2, setClub2] = useState(CLUB);
-  const linkSquadra = (() => {
-    try {
-      return location.origin + location.pathname + "?squadra=" + (SQ ? SQ.id : "");
-    } catch (e) {
-      return "";
-    }
-  })();
+  const linkSquadra = LINK_APP;
   const ultimoBk = (() => {
     try {
       const v = localStorage.getItem(BKEY);
@@ -8030,7 +8079,7 @@ function Team({
         await cambiaCodiceGara(chiaveAttiva(), c);
       }
       salvaCodice(c || "");
-      if (disattiva) setMsg("Codice aiutante disattivato: i vecchi link non funzionano più.");else {
+      if (disattiva) setMsg("Password dell'aiutante disattivata: chi la usava resta fuori.");else {
         setMsg("Codice nuovo attivo. Il messaggio per l'aiutante è pronto.");
         setMessaggio(true);
       }
@@ -8088,7 +8137,10 @@ function Team({
         localStorage.removeItem(GENKEY);
       } catch (e) {}
       pulisciCopie();
-      location.reload();
+      try {
+        localStorage.removeItem("torinoMP:squadra");
+      } catch (e) {}
+      location.replace(LINK_APP);
     }
   }, "Esci")), vista === "rosa" && /*#__PURE__*/React.createElement(React.Fragment, null, !admin && /*#__PURE__*/React.createElement("div", {
     style: {
@@ -8193,9 +8245,9 @@ function Team({
     className: "grid g2 gap2 mt2"
   }, /*#__PURE__*/React.createElement(Btn, {
     onClick: () => setConferma({
-      titolo: "Creare un codice nuovo?",
+      titolo: "Creare una password nuova?",
       testo: "Il codice vecchio e i link già mandati smettono di funzionare.",
-      si: "Sì, codice nuovo",
+      si: "Sì, password nuova",
       azione: () => nuovoCodice(false)
     })
   }, "Nuovo codice"), /*#__PURE__*/React.createElement(Btn, {
@@ -8273,13 +8325,13 @@ function Team({
     onClick: () => {
       try {
         navigator.clipboard.writeText(linkSquadra);
-        setMsg("Link dell'annata copiato.");
+        setMsg("Link copiato: è uguale per tutti, ognuno entra con la sua password.");
       } catch (e) {}
     },
     style: {
       flex: 1
     }
-  }, "Copia il link"), admin && /*#__PURE__*/React.createElement(Btn, {
+  }, "Copia il link"), /*#__PURE__*/React.createElement(Btn, {
     tone: "ghost",
     onClick: () => {
       try {
@@ -8290,7 +8342,7 @@ function Team({
     style: {
       flex: 1
     }
-  }, "Cambia annata"))), cloud && !(admin && accesso) && /*#__PURE__*/React.createElement(React.Fragment, null, titoloSez(admin ? "Chiave di scrittura" : "Sei il dirigente o il mister?"), /*#__PURE__*/React.createElement(Field, {
+  }, chiaveSocieta() ? "Cambia annata" : "Cambia o aggiungi"))), cloud && !(admin && accesso) && /*#__PURE__*/React.createElement(React.Fragment, null, titoloSez(admin ? "Chiave di scrittura" : "Sei il dirigente o il mister?"), /*#__PURE__*/React.createElement(Field, {
     label: admin ? "La chiave che sblocca le modifiche su questo telefono" : "Inserisci la chiave ricevuta dalla società per sbloccare le modifiche"
   }, /*#__PURE__*/React.createElement("input", {
     style: inp,
@@ -8468,7 +8520,7 @@ function Team({
       fontSize: 14,
       marginBottom: 12
     }
-  }, "Senza codice salvato qui, il link non è sbloccato: l'aiutante dovrà scriverlo a mano. Scrivi il codice nel campo «Codice aiutante» o crea un codice nuovo."), /*#__PURE__*/React.createElement("div", {
+  }, "Qui non c'è il codice dell'aiutante: scrivilo nel campo «Codice aiutante» o creane uno nuovo, così finisce nel messaggio."), /*#__PURE__*/React.createElement("div", {
     style: {
       background: C.sur,
       border: "1px solid " + C.line,
@@ -8508,109 +8560,43 @@ function Team({
     onNo: () => setConferma(null)
   })));
 }
+/* Pagina iniziale: la password, oppure le annate per la società e per chi non ha la password */
 function ScegliSquadra() {
   const [elenco, setElenco] = useState(null);
   const [manuale, setManuale] = useState("");
   const [calendario, setCalendario] = useState(false);
-  useEffect(() => {
-    elencoSquadre().then(setElenco).catch(() => setElenco([]));
-  }, []);
-  const vai = id => {
-    if (!id.trim()) return;
+  const [senza, setSenza] = useState(false);
+  const [ricorda, setRicorda] = useState(() => {
     try {
-      localStorage.setItem("torinoMP:squadra", id.trim());
-    } catch (e) {}
-    location.href = location.pathname + "?squadra=" + encodeURIComponent(id.trim());
+      return !!localStorage.getItem(SOCKEY);
+    } catch (e) {
+      return false;
+    }
+  });
+  const societa = !!chiaveSocieta();
+  useEffect(() => {
+    if (societa || senza) elencoSquadre().then(setElenco).catch(() => setElenco([]));
+  }, [senza]);
+  const vai = id => {
+    if (id.trim()) location.href = indirizzoAnnata(id.trim()) + (societa ? "" : "&risultati=1");
   };
   if (calendario) return h(CalendarioSocieta, { onBack: () => setCalendario(false) });
-  return /*#__PURE__*/React.createElement("div", {
-    style: {
-      minHeight: "100vh",
-      background: C.bg
+  if (!societa && !senza) return h(Ingresso, { senzaPassword: () => setSenza(true) });
+  return h("div", { style: { minHeight: "100vh", background: C.bg } }, h(Testata), h("div", { className: "px4 py5" }, societa && h("div", { style: { marginBottom: 22 } }, h(Largo, { tone: "solid", onClick: () => setCalendario(true) }, "Calendario di tutte le annate")), h("h1", { style: { fontSize: 16, fontWeight: 800, margin: "0 0 6px" } }, societa ? "Le annate" : "Quale annata segui?"), h("div", { style: { color: C.dim, fontSize: 14, lineHeight: 1.45, marginBottom: 14 } }, societa ? "Aprine una: la vedi e la modifichi come il suo dirigente." : "Senza password si vedono solo i risultati, se la squadra l'ha già attivata."), elenco === null ? h("div", { style: { color: C.dim, fontSize: 15 } }, "Carico l'elenco…") : elenco.length ? griglia(elenco, vai) : h(React.Fragment, null, h("div", { style: { color: C.dim, fontSize: 14, marginBottom: 10 } }, "Non riesco a leggere l'elenco. Scrivi l'annata."), h(Campo, { label: "Annata", valore: manuale, cambia: setManuale, placeholder: "es. 2013" }), h(Largo, { tone: "solid", onClick: () => vai(manuale) }, "Apri")), societa ? h("div", { style: { ...scheda, marginTop: 22 } }, h("b", null, "Sei entrato come società"), h("label", { className: "flex ic gap2", style: { minHeight: 48, fontSize: 15 } }, h("input", {
+    type: "checkbox",
+    checked: ricorda,
+    onChange: e => {
+      scriviSocieta(chiaveSocieta(), e.target.checked);
+      setRicorda(e.target.checked);
+    },
+    style: { width: 22, height: 22, accentColor: C.gr }
+  }), "Ricorda su questo telefono"), h("div", { style: { color: C.dim, fontSize: 13, lineHeight: 1.45, marginBottom: 12 } }, "Questo accesso apre i dati di tutte le annate. Se non spunti «Ricorda», scade quando chiudi l'app."), h(Largo, {
+    onClick: () => {
+      scriviSocieta("");
+      pulisciCopie(true);
+      location.replace(LINK_APP);
     }
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      background: C.gr,
-      color: "#fff",
-      padding: "30px 16px",
-      textAlign: "center"
-    }
-  }, /*#__PURE__*/React.createElement("img", {
-    src: LOGO,
-    alt: "",
-    style: {
-      width: 72,
-      height: 78
-    }
-  }), /*#__PURE__*/React.createElement("div", {
-    style: {
-      fontSize: 21,
-      fontWeight: 800,
-      marginTop: 10
-    }
-  }, CLUB), /*#__PURE__*/React.createElement("div", {
-    style: {
-      fontSize: 13,
-      opacity: .85,
-      marginTop: 2
-    }
-  }, "Gestione partite")), /*#__PURE__*/React.createElement("div", {
-    className: "px4 py5"
-  }, /*#__PURE__*/React.createElement("div", {
-    style: {
-      fontSize: 16,
-      fontWeight: 800,
-      marginBottom: 6
-    }
-  }, "Quale annata segui?"), /*#__PURE__*/React.createElement("div", {
-    style: {
-      color: C.dim,
-      fontSize: 14,
-      marginBottom: 18
-    }
-  }, "Te lo chiedo una volta sola. Potrai cambiarla dalla scheda Squadra."), elenco === null && /*#__PURE__*/React.createElement("div", {
-    style: {
-      color: C.dim,
-      fontSize: 15
-    }
-  }, "Carico l'elenco…"), elenco && elenco.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "grid g2 gap2"
-  }, elenco.map(id => /*#__PURE__*/React.createElement("button", {
-    key: id,
-    onClick: () => vai(id),
-    style: {
-      padding: "18px 12px",
-      borderRadius: 18,
-      fontSize: 18,
-      fontWeight: 800,
-      cursor: "pointer",
-      background: "#fff",
-      color: C.txt,
-      border: "1px solid " + C.line
-    }
-  }, id))), elenco && elenco.length === 0 && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    style: {
-      color: C.dim,
-      fontSize: 14,
-      marginBottom: 10
-    }
-  }, "Non riesco a leggere l'elenco. Scrivi l'annata che ti ha indicato il dirigente."), /*#__PURE__*/React.createElement(Field, {
-    label: "Annata"
-  }, /*#__PURE__*/React.createElement("input", {
-    style: inp,
-    value: manuale,
-    onChange: e => setManuale(e.target.value),
-    placeholder: "es. 2013"
-  })), /*#__PURE__*/React.createElement(Btn, {
-    tone: "solid",
-    onClick: () => vai(manuale),
-    style: {
-      width: "100%"
-    }
-  }, "Entra")), h(EntraSocieta, {
-    elenco,
-    apriCalendario: () => setCalendario(true)
-  })));
+  }, "Esci")) : h("div", { className: "mt4" }, h(Largo, { onClick: () => setSenza(false) }, "Ho la password"))));
 }
 
 /* ----- Tutte le annate: un mese alla volta, solo con l'accesso società -----
@@ -8730,50 +8716,6 @@ function CalendarioSocieta({ onBack }) {
   }, h("div", { className: "flex gap2", style: { flexWrap: "wrap" } }, h(Etichetta, null, v.annata), v.avviso && h(Etichetta, { giallo: !v.annullato }, v.avviso)), h("div", { style: { fontSize: 17, fontWeight: 700, textDecoration: v.annullato ? "line-through" : "none", color: v.annullato ? C.dim : C.txt, overflowWrap: "anywhere" } }, v.titolo), h("div", { style: { color: C.dim, fontSize: 14, marginTop: 3, lineHeight: 1.45, overflowWrap: "anywhere" } }, [v.ora, ...v.righe].filter(Boolean).map((x, i) => h("div", { key: i }, x))))))), h("div", { style: { color: C.dim, fontSize: 13, marginTop: 14 } }, "Mostro il giorno scelto e i sei successivi. Tocca un impegno per aprire la sua annata."))));
 }
 
-/* la società entra una volta e apre ogni annata */
-function EntraSocieta({ elenco, apriCalendario }) {
-  const [dentro, setDentro] = useState(!!chiaveSocieta());
-  const [aperto, setAperto] = useState(false);
-  const [pwd, setPwd] = useState("");
-  const [ricorda, setRicorda] = useState(false);
-  const [msg, setMsg] = useState("");
-  if (!cloud) return null;
-  if (dentro) return h("div", { style: { ...scheda, marginTop: 22 } }, h("b", null, "Sei entrato come società"), h("div", { style: { color: C.dim, fontSize: 14, margin: "4px 0 12px" } }, "Scegli un'annata: la vedi e la modifichi come il suo dirigente."), h(Largo, {
-    tone: "solid",
-    style: { marginBottom: 10 },
-    onClick: apriCalendario
-  }, "Calendario di tutte le annate"), h(Largo, {
-    onClick: () => {
-      scriviSocieta("");
-      pulisciCopie(true);
-      setDentro(false);
-    }
-  }, "Esci"));
-  if (!aperto) return h("div", { className: "mt5" }, h(Largo, { tone: "ghost", onClick: () => setAperto(true) }, "Accesso società"));
-  return h("form", {
-    style: { ...scheda, marginTop: 22 },
-    onSubmit: async e => {
-      e.preventDefault();
-      setMsg("Controllo…");
-      try {
-        const r = await rpc("partite_leggi", { p_id: elenco && elenco[0] || "", p_chiave: pwd.trim() });
-        if (!r.ok) throw new Error();
-        if (!(await r.json()).societa) return setMsg("Password non valida.");
-        scriviSocieta(pwd.trim(), ricorda);
-        setPwd("");
-        setMsg("");
-        setDentro(true);
-      } catch (x) {
-        setMsg("Non riesco a controllare: riprova appena c'è rete.");
-      }
-    }
-  }, h(Campo, { label: "Password della società", type: "password", valore: pwd, cambia: setPwd, autoComplete: "current-password" }), h("label", { className: "flex ic gap2", style: { minHeight: 44, fontSize: 15, marginBottom: 10 } }, h("input", {
-    type: "checkbox",
-    checked: ricorda,
-    onChange: e => setRicorda(e.target.checked),
-    style: { width: 22, height: 22, accentColor: C.gr }
-  }), "Ricorda su questo telefono"), h(Largo, { tone: "solid", disabled: !pwd.trim() }, "Entra"), msg && h("div", { role: "alert", style: { color: C.gr, fontSize: 14, marginTop: 12 } }, msg), h("div", { style: { color: C.dim, fontSize: 13, marginTop: 12 } }, "Apre i dati di tutte le annate. Senza «Ricorda» vale finché chiudi l'app: usalo così sui telefoni non tuoi."));
-}
 function Amministrazione() {
   const [master, setMaster] = useState(() => {
     try {
@@ -9521,9 +9463,7 @@ function App() {
   // con una copia ridotta non si modifica: servono i dati completi, che il server dà solo con la chiave giusta
   const admin = chiaveAdmin && !(db && db.vista); // dirigente, mister o società: stessi poteri nell'annata
   const [al, setAlState] = useState(() => leggiJson(ALKEY, null));
-  const [soloRisultati, setSoloRisultati] = useState(false);
-  const [msgEntra, setMsgEntra] = useState("");
-  const [attesaEntra, setAttesaEntra] = useState(!!(cloud && ENTRA_URL));
+  const [soloRisultati, setSoloRisultati] = useState(SOLO_RISULTATI);
   const operatore = codiceGara && !(db && db.vista === "pubblica");
   const [autoCodice, setAutoCodice] = useState(() => {
     if (!(cloud && MODO_AIUTANTE && CODICE_URL)) return false;
@@ -9598,33 +9538,6 @@ function App() {
       return "ok";
     }
   };
-  // codice dei genitori, del mister o password: il server dice di chi è
-  async function entra(scritto) {
-    const c = (scritto || "").trim();
-    try {
-      let codice = c,
-        riga = await cloudLoad(c);
-      if (nonScrive(riga.ruolo) && riga.ruolo !== "genitore" && c !== c.toLowerCase()) riga = await cloudLoad(codice = c.toLowerCase());
-      if (riga.ruolo === "pubblico" || riga.ruolo === "da-verificare") return "ok"; // l'annata non usa ancora i codici
-      if (riga.ruolo === "aiutante") return "Questo è il codice dell'aiutante: apri il link che hai ricevuto.";
-      if (riga.ruolo === "ospite") return "Codice non valido. Controlla di averlo scritto giusto, o chiedi al dirigente quello nuovo.";
-      // chi ha già un accesso allo staff lo tiene: può provare il link senza perdere nulla
-      if (dbRef.current && !dbRef.current.vista && chiaveStaff()) return "ok";
-      localStorage.removeItem(KKEY);
-      if (riga.societa) scriviSocieta(codice);else localStorage.setItem(riga.ruolo === "genitore" ? GENKEY : KKEY, codice);
-      setAdmin(!!chiaveStaff());
-      if (riga.dati) applica({
-        ...emptyDB,
-        ...riga.dati
-      });
-      setTab("gare");
-      setSoloRisultati(false);
-      aggiornaAl();
-      return "ok";
-    } catch (e) {
-      return "Non riesco a controllare il codice: riprova appena c'è rete.";
-    }
-  }
   const applica = (d, salvaLocale = true) => {
     dbRef.current = d;
     if (salvaLocale) localSave(d);
@@ -9810,19 +9723,6 @@ function App() {
   useEffect(() => {
     aggiornaAl();
   }, [chiaveAdmin]);
-  // link «entra»: si usa una volta e sparisce dall'indirizzo
-  useEffect(() => {
-    if (!attesaEntra || !db) return;
-    entra(ENTRA_URL).then(r => {
-      try {
-        const u = new URL(location.href);
-        u.searchParams.delete("entra");
-        history.replaceState(null, "", u.pathname + u.search + u.hash);
-      } catch (e) {}
-      if (r !== "ok") setMsgEntra(r);
-      setAttesaEntra(false);
-    });
-  }, [attesaEntra, !!db]);
   useEffect(() => {
     if (!cloud) return;
     const t = setInterval(() => {
@@ -9975,10 +9875,8 @@ function App() {
       color: C.dim
     }
   }, "Carico i dati…");
-  if (db.vista === "ospite" && !soloRisultati && !attesaEntra) return h(IngressoCodice, {
-    entra,
-    messaggio: msgEntra,
-    soloRisultati: () => {
+  if (db.vista === "ospite" && !soloRisultati) return h(Ingresso, {
+    senzaPassword: () => {
       setScreen(null);
       setTab("storico");
       setSoloRisultati(true);
@@ -10601,7 +10499,7 @@ function App() {
     style: {
       width: "100%"
     }
-  }, "Hai il codice? Entra")), body), /*#__PURE__*/React.createElement("nav", {
+  }, "Hai la password? Entra")), body), /*#__PURE__*/React.createElement("nav", {
     className: "noprint",
     "aria-label": "Sezioni",
     style: {
