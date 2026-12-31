@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node test-sql.mjs && node test-partite.mjs",
     "e2e": "node e2e.mjs && node e2e-partite.mjs",
-    "anteprima": "node anteprima.mjs"
+    "anteprima": "node anteprima.mjs",
+    "anteprima-partite": "node anteprima-partite.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.2.17",

@@ -55,6 +55,12 @@ Se il compito riguarda il gioco, non toccare `index.html`, `societa.html` e `sw.
 manuale tecnico dell'app partite non è ancora in questo repository: prima di modificarla,
 chiedi a Filippo.
 
+Aspetto (da gennaio 2027): fondo crema `C.bg`, schede bianche `C.sur` con ombra `OMBRA`, testate
+e tabellone granata `SFUMATO`, pulsanti alti almeno 48 px, solo il logo attuale. Le immagini
+esportate restano su fondo bianco. Dopo ogni modifica visibile lancia
+`npm run anteprima-partite -- nuovo 360` e guarda `test/shots/nuovo/`: segnala da solo se una
+schermata sborda.
+
 ## Mai nel repository
 
 Password di scrittura, codici aiutante, password amministratore, codice mister, codice
